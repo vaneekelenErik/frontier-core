@@ -1323,6 +1323,9 @@ export class FrontierSimEngine {
     // ------------------------------------------------------------------
     // Phase 7: Tick Advance & Flush
     // ------------------------------------------------------------------
+    if (this.recentEffects.length > 512) {
+      this.recentEffects.splice(0, this.recentEffects.length - 256);
+    }
     this.currentTick++;
     return events;
   }
