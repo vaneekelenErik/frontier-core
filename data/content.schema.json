@@ -1,0 +1,388 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://frontier-core.local/data/content.schema.json",
+  "title": "Frontier Core Content Pack",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "constants",
+    "structures",
+    "fusions",
+    "enemies",
+    "techPerks",
+    "maps"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "constants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fixedHz",
+        "maxSubsteps",
+        "targetingStepTicks",
+        "sellRefundPrepRatio",
+        "sellRefundCombatRatio",
+        "refDpsPer100Credits",
+        "corePowerRadius",
+        "brownoutArmorMultiplier",
+        "fusionDurationSec",
+        "thumperEarlyTriggerSec",
+        "thumperBonusCreditRatio",
+        "waveHpGrowthRate",
+        "waveHpLinearFloor",
+        "armorEhpDivisor",
+        "closureRatioMin",
+        "closureRatioMax",
+        "fusionEfficiencyMin",
+        "fusionEfficiencyMax"
+      ],
+      "properties": {
+        "fixedHz": { "type": "integer", "const": 60 },
+        "maxSubsteps": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "targetingStepTicks": { "type": "integer", "minimum": 1, "maximum": 15 },
+        "sellRefundPrepRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "sellRefundCombatRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "refDpsPer100Credits": { "type": "number", "exclusiveMinimum": 0 },
+        "corePowerRadius": { "type": "number", "exclusiveMinimum": 0 },
+        "brownoutArmorMultiplier": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fusionDurationSec": { "type": "number", "exclusiveMinimum": 0 },
+        "thumperEarlyTriggerSec": { "type": "number", "exclusiveMinimum": 0 },
+        "thumperBonusCreditRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "waveHpGrowthRate": { "type": "number", "minimum": 1.0, "maximum": 1.5 },
+        "waveHpLinearFloor": { "type": "number", "minimum": 0 },
+        "armorEhpDivisor": { "type": "number", "exclusiveMinimum": 0 },
+        "closureRatioMin": { "type": "number", "exclusiveMinimum": 0 },
+        "closureRatioMax": { "type": "number", "exclusiveMinimum": 0 },
+        "fusionEfficiencyMin": { "type": "number", "exclusiveMinimum": 0 },
+        "fusionEfficiencyMax": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "structures": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "tier", "role", "cost", "placement", "maxHp", "isCombat"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "tier": { "type": "integer", "enum": [1, 2] },
+          "role": {
+            "type": "string",
+            "enum": [
+              "POWER",
+              "POWER_SUPPORT",
+              "SWARM_DPS",
+              "ARTILLERY",
+              "CONTROL",
+              "BLOCKER",
+              "ECONOMY",
+              "HYBRID"
+            ]
+          },
+          "cost": { "type": "integer", "minimum": 1 },
+          "placement": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "enum": ["FLOOR", "RIM", "GEYSER"] }
+          },
+          "maxHp": { "type": "integer", "minimum": 1 },
+          "isCombat": { "type": "boolean" },
+          "powerRadius": { "type": "number", "exclusiveMinimum": 0 },
+          "targetDomains": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "enum": ["GROUND", "AIR"] }
+          },
+          "damage": { "type": "number", "minimum": 0 },
+          "fireRate": { "type": "number", "exclusiveMinimum": 0 },
+          "range": { "type": "number", "exclusiveMinimum": 0 },
+          "minRange": { "type": "number", "minimum": 0 },
+          "splashRadius": { "type": "number", "exclusiveMinimum": 0 },
+          "projectileCount": { "type": "integer", "minimum": 1 },
+          "slowFactor": { "type": "number", "minimum": 0, "maximum": 0.9 },
+          "slowDurationSec": { "type": "number", "exclusiveMinimum": 0 },
+          "pullStrength": { "type": "number", "minimum": 0, "maximum": 1 },
+          "revealsStealth": { "type": "boolean" },
+          "armorShatter": { "type": "number", "minimum": 0 },
+          "armorPierceRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+          "pierceLine": { "type": "boolean" },
+          "triggerPerpWidth": { "type": "number", "exclusiveMinimum": 0 },
+          "hitPerpWidth": { "type": "number", "exclusiveMinimum": 0 },
+          "knockback": { "type": "number", "minimum": 0 },
+          "spinUpMaxBonus": { "type": "number", "minimum": 0 },
+          "auraFireRateBonus": { "type": "number", "minimum": 0 },
+          "squadCount": { "type": "integer", "minimum": 1 },
+          "unitHp": { "type": "integer", "minimum": 1 },
+          "unitArmor": { "type": "number", "minimum": 0 },
+          "moveSpeed": { "type": "number", "exclusiveMinimum": 0 },
+          "rallyAnywhere": { "type": "boolean" },
+          "respawnSec": { "type": "number", "exclusiveMinimum": 0 },
+          "shieldDomeRadius": { "type": "number", "exclusiveMinimum": 0 },
+          "shieldHp": { "type": "integer", "minimum": 1 },
+          "waveBonusCredits": { "type": "integer", "minimum": 0 },
+          "combatCreditIntervalSec": { "type": "number", "exclusiveMinimum": 0 },
+          "combatCreditAmount": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "fusions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "inputA", "inputB", "resultId"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "inputA": { "type": "string", "minLength": 1 },
+          "inputB": { "type": "string", "minLength": 1 },
+          "resultId": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "enemies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "domain",
+          "speed",
+          "baseHp",
+          "armor",
+          "bounty",
+          "lifeDamage",
+          "attackDamage",
+          "attackRate",
+          "traits"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "domain": { "type": "string", "enum": ["GROUND", "AIR"] },
+          "speed": { "type": "number", "exclusiveMinimum": 0 },
+          "baseHp": { "type": "number", "exclusiveMinimum": 0 },
+          "armor": { "type": "number", "minimum": 0 },
+          "bounty": { "type": "integer", "minimum": 0 },
+          "lifeDamage": { "type": "integer", "minimum": 1 },
+          "attackDamage": { "type": "number", "minimum": 0 },
+          "attackRate": { "type": "number", "minimum": 0 },
+          "traits": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "SWARM",
+                "ARMORED",
+                "PYLON_HUNTER",
+                "BURROWED",
+                "FLYER",
+                "BOSS",
+                "EMP_ROAR"
+              ]
+            }
+          },
+          "empRoarThresholds": {
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }
+          },
+          "empDisableDurationSec": { "type": "number", "exclusiveMinimum": 0 },
+          "empSpawnEnemyId": { "type": "string", "minLength": 1 },
+          "empSpawnCount": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "techPerks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "description", "effectType", "magnitude", "draftWaves"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "effectType": {
+            "type": "string",
+            "enum": [
+              "ARC_CONDUIT_GRID",
+              "COMBAT_WELD_DRONES",
+              "OVERCLOCKED_EXTRACTORS",
+              "HIGH_GROUND_OPTICS",
+              "RAPID_DROP_BAYS",
+              "CAPACITOR_RESERVES"
+            ]
+          },
+          "magnitude": { "type": "number", "exclusiveMinimum": 0 },
+          "draftWaves": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "maps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "biome",
+          "width",
+          "height",
+          "grid",
+          "coreCells",
+          "rifts",
+          "geysers",
+          "techPods",
+          "startingCredits",
+          "coreLives",
+          "towerCoverageFraction",
+          "techDraftWaves",
+          "waves"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "biome": { "type": "string", "minLength": 1 },
+          "width": { "type": "integer", "const": 32 },
+          "height": { "type": "integer", "const": 20 },
+          "grid": {
+            "type": "array",
+            "minItems": 20,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[.#RCGTS]{32}$"
+            }
+          },
+          "coreCells": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/coord" }
+          },
+          "rifts": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "x", "y", "wakeWave"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "name": { "type": "string", "minLength": 1 },
+                "x": { "type": "integer", "minimum": 0, "maximum": 31 },
+                "y": { "type": "integer", "minimum": 0, "maximum": 19 },
+                "wakeWave": { "type": "integer", "minimum": 1 }
+              }
+            }
+          },
+          "geysers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "x", "y", "linkedRiftId", "earlyWakeDeltaWaves"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "x": { "type": "integer", "minimum": 0, "maximum": 31 },
+                "y": { "type": "integer", "minimum": 0, "maximum": 19 },
+                "linkedRiftId": { "type": "string", "minLength": 1 },
+                "earlyWakeDeltaWaves": { "type": "integer", "minimum": 1, "maximum": 2 }
+              }
+            }
+          },
+          "techPods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "x", "y", "creditBonus"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "x": { "type": "integer", "minimum": 0, "maximum": 31 },
+                "y": { "type": "integer", "minimum": 0, "maximum": 19 },
+                "creditBonus": { "type": "integer", "minimum": 0 }
+              }
+            }
+          },
+          "startingCredits": { "type": "integer", "minimum": 0 },
+          "coreLives": { "type": "integer", "minimum": 1 },
+          "towerCoverageFraction": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "techDraftWaves": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "waves": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["wave", "stipendCredits", "groups"],
+              "properties": {
+                "wave": { "type": "integer", "minimum": 1 },
+                "stipendCredits": { "type": "integer", "minimum": 0 },
+                "groups": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "riftId",
+                      "enemyId",
+                      "count",
+                      "spawnIntervalSec",
+                      "startDelaySec"
+                    ],
+                    "properties": {
+                      "riftId": { "type": "string", "minLength": 1 },
+                      "enemyId": { "type": "string", "minLength": 1 },
+                      "count": { "type": "integer", "minimum": 1 },
+                      "spawnIntervalSec": { "type": "number", "exclusiveMinimum": 0 },
+                      "startDelaySec": { "type": "number", "minimum": 0 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "coord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 19 }
+      }
+    }
+  }
+}

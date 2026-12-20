@@ -1,0 +1,1007 @@
+{
+  "schemaVersion": "1.0.0",
+  "constants": {
+    "fixedHz": 60,
+    "maxSubsteps": 8,
+    "targetingStepTicks": 5,
+    "sellRefundPrepRatio": 1,
+    "sellRefundCombatRatio": 0.7,
+    "refDpsPer100Credits": 13,
+    "corePowerRadius": 5,
+    "brownoutArmorMultiplier": 0.5,
+    "fusionDurationSec": 1,
+    "thumperEarlyTriggerSec": 8,
+    "thumperBonusCreditRatio": 0.2,
+    "waveHpGrowthRate": 1.1,
+    "waveHpLinearFloor": 8,
+    "armorEhpDivisor": 20,
+    "closureRatioMin": 1.15,
+    "closureRatioMax": 1.35,
+    "fusionEfficiencyMin": 1.2,
+    "fusionEfficiencyMax": 1.3
+  },
+  "structures": [
+    {
+      "id": "relay_pylon",
+      "name": "Relay Pylon",
+      "tier": 1,
+      "role": "POWER",
+      "cost": 40,
+      "placement": [
+        "FLOOR",
+        "RIM"
+      ],
+      "maxHp": 120,
+      "isCombat": false,
+      "powerRadius": 4.5
+    },
+    {
+      "id": "pulse_turret",
+      "name": "Pulse Turret",
+      "tier": 1,
+      "role": "SWARM_DPS",
+      "cost": 60,
+      "placement": [
+        "RIM",
+        "FLOOR"
+      ],
+      "maxHp": 100,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND",
+        "AIR"
+      ],
+      "damage": 4,
+      "fireRate": 1.95,
+      "range": 4.2
+    },
+    {
+      "id": "seismic_mortar",
+      "name": "Seismic Mortar",
+      "tier": 1,
+      "role": "ARTILLERY",
+      "cost": 85,
+      "placement": [
+        "RIM",
+        "FLOOR"
+      ],
+      "maxHp": 110,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND"
+      ],
+      "damage": 26,
+      "fireRate": 0.3,
+      "range": 6.2,
+      "minRange": 1.5,
+      "splashRadius": 1.5
+    },
+    {
+      "id": "cryo_grav_emitter",
+      "name": "Cryo-Grav Emitter",
+      "tier": 1,
+      "role": "CONTROL",
+      "cost": 75,
+      "placement": [
+        "RIM",
+        "FLOOR"
+      ],
+      "maxHp": 105,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND"
+      ],
+      "damage": 6,
+      "fireRate": 1,
+      "range": 3.6,
+      "slowFactor": 0.35,
+      "slowDurationSec": 2,
+      "pullStrength": 0.35,
+      "revealsStealth": true
+    },
+    {
+      "id": "vanguard_drop_pod",
+      "name": "Vanguard Drop-Pod",
+      "tier": 1,
+      "role": "BLOCKER",
+      "cost": 70,
+      "placement": [
+        "FLOOR"
+      ],
+      "maxHp": 130,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND"
+      ],
+      "squadCount": 3,
+      "damage": 3,
+      "fireRate": 1,
+      "range": 1.6,
+      "unitHp": 85,
+      "respawnSec": 10
+    },
+    {
+      "id": "extractor_rig",
+      "name": "Extractor Rig",
+      "tier": 1,
+      "role": "ECONOMY",
+      "cost": 65,
+      "placement": [
+        "GEYSER"
+      ],
+      "maxHp": 140,
+      "isCombat": false,
+      "waveBonusCredits": 25,
+      "combatCreditIntervalSec": 3,
+      "combatCreditAmount": 1
+    },
+    {
+      "id": "tesla_substation",
+      "name": "Tesla Substation",
+      "tier": 2,
+      "role": "POWER_SUPPORT",
+      "cost": 80,
+      "placement": [
+        "FLOOR",
+        "RIM"
+      ],
+      "maxHp": 300,
+      "isCombat": false,
+      "powerRadius": 7,
+      "auraFireRateBonus": 0.2,
+      "revealsStealth": true,
+      "targetDomains": [
+        "GROUND",
+        "AIR"
+      ],
+      "damage": 6,
+      "fireRate": 1.2,
+      "range": 7
+    },
+    {
+      "id": "vulcan_shredder",
+      "name": "Vulcan Shredder",
+      "tier": 2,
+      "role": "HYBRID",
+      "cost": 120,
+      "placement": [
+        "RIM",
+        "FLOOR"
+      ],
+      "maxHp": 180,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND",
+        "AIR"
+      ],
+      "damage": 5,
+      "fireRate": 3.9,
+      "range": 4.6,
+      "spinUpMaxBonus": 0.25
+    },
+    {
+      "id": "tectonic_howitzer",
+      "name": "Tectonic Howitzer",
+      "tier": 2,
+      "role": "HYBRID",
+      "cost": 170,
+      "placement": [
+        "RIM",
+        "FLOOR"
+      ],
+      "maxHp": 210,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND"
+      ],
+      "damage": 56,
+      "fireRate": 0.35,
+      "range": 7,
+      "minRange": 1.5,
+      "splashRadius": 2.2,
+      "armorShatter": 8
+    },
+    {
+      "id": "prism_rail_spire",
+      "name": "Prism Rail-Spire",
+      "tier": 2,
+      "role": "HYBRID",
+      "cost": 135,
+      "placement": [
+        "RIM",
+        "FLOOR"
+      ],
+      "maxHp": 170,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND",
+        "AIR"
+      ],
+      "damage": 23,
+      "fireRate": 0.75,
+      "range": 6,
+      "armorPierceRatio": 0.5,
+      "revealsStealth": true,
+      "pierceLine": true,
+      "triggerPerpWidth": 0.45,
+      "hitPerpWidth": 0.52
+    },
+    {
+      "id": "flak_salvo_battery",
+      "name": "Flak Salvo Battery",
+      "tier": 2,
+      "role": "HYBRID",
+      "cost": 145,
+      "placement": [
+        "RIM",
+        "FLOOR"
+      ],
+      "maxHp": 190,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND",
+        "AIR"
+      ],
+      "damage": 10,
+      "projectileCount": 3,
+      "fireRate": 0.65,
+      "range": 5.5,
+      "splashRadius": 1.4,
+      "knockback": 0.4
+    },
+    {
+      "id": "goliath_siege_mech",
+      "name": "Goliath Siege-Mech",
+      "tier": 2,
+      "role": "HYBRID",
+      "cost": 155,
+      "placement": [
+        "FLOOR"
+      ],
+      "maxHp": 220,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND"
+      ],
+      "squadCount": 1,
+      "damage": 28,
+      "fireRate": 0.75,
+      "range": 2.8,
+      "splashRadius": 1.2,
+      "unitHp": 420,
+      "unitArmor": 6,
+      "moveSpeed": 2.4,
+      "rallyAnywhere": true,
+      "respawnSec": 16
+    },
+    {
+      "id": "aegis_shield_bunker",
+      "name": "Aegis Shield-Bunker",
+      "tier": 2,
+      "role": "HYBRID",
+      "cost": 145,
+      "placement": [
+        "FLOOR"
+      ],
+      "maxHp": 240,
+      "isCombat": true,
+      "targetDomains": [
+        "GROUND"
+      ],
+      "squadCount": 3,
+      "damage": 6,
+      "fireRate": 1.02,
+      "range": 2.2,
+      "unitHp": 170,
+      "respawnSec": 12,
+      "shieldDomeRadius": 2.5,
+      "shieldHp": 180,
+      "slowFactor": 0.25,
+      "revealsStealth": true
+    }
+  ],
+  "fusions": [
+    {
+      "id": "fuse_tesla_substation",
+      "inputA": "relay_pylon",
+      "inputB": "relay_pylon",
+      "resultId": "tesla_substation"
+    },
+    {
+      "id": "fuse_vulcan_shredder",
+      "inputA": "pulse_turret",
+      "inputB": "pulse_turret",
+      "resultId": "vulcan_shredder"
+    },
+    {
+      "id": "fuse_tectonic_howitzer",
+      "inputA": "seismic_mortar",
+      "inputB": "seismic_mortar",
+      "resultId": "tectonic_howitzer"
+    },
+    {
+      "id": "fuse_prism_rail_spire",
+      "inputA": "pulse_turret",
+      "inputB": "cryo_grav_emitter",
+      "resultId": "prism_rail_spire"
+    },
+    {
+      "id": "fuse_flak_salvo_battery",
+      "inputA": "pulse_turret",
+      "inputB": "seismic_mortar",
+      "resultId": "flak_salvo_battery"
+    },
+    {
+      "id": "fuse_goliath_siege_mech",
+      "inputA": "vanguard_drop_pod",
+      "inputB": "seismic_mortar",
+      "resultId": "goliath_siege_mech"
+    },
+    {
+      "id": "fuse_aegis_shield_bunker",
+      "inputA": "vanguard_drop_pod",
+      "inputB": "cryo_grav_emitter",
+      "resultId": "aegis_shield_bunker"
+    }
+  ],
+  "enemies": [
+    {
+      "id": "skitterling",
+      "name": "Skitterling",
+      "domain": "GROUND",
+      "speed": 2.2,
+      "baseHp": 28,
+      "armor": 0,
+      "bounty": 3,
+      "lifeDamage": 1,
+      "attackDamage": 6,
+      "attackRate": 1.2,
+      "traits": [
+        "SWARM"
+      ]
+    },
+    {
+      "id": "carapace_crusher",
+      "name": "Carapace Crusher",
+      "domain": "GROUND",
+      "speed": 0.85,
+      "baseHp": 120,
+      "armor": 12,
+      "bounty": 10,
+      "lifeDamage": 2,
+      "attackDamage": 18,
+      "attackRate": 0.6,
+      "traits": [
+        "ARMORED"
+      ]
+    },
+    {
+      "id": "grid_leaper",
+      "name": "Grid-Leaper",
+      "domain": "GROUND",
+      "speed": 1.9,
+      "baseHp": 52,
+      "armor": 2,
+      "bounty": 6,
+      "lifeDamage": 1,
+      "attackDamage": 14,
+      "attackRate": 1,
+      "traits": [
+        "PYLON_HUNTER"
+      ]
+    },
+    {
+      "id": "sand_stalker",
+      "name": "Sand-Stalker",
+      "domain": "GROUND",
+      "speed": 1.5,
+      "baseHp": 68,
+      "armor": 3,
+      "bounty": 7,
+      "lifeDamage": 1,
+      "attackDamage": 11,
+      "attackRate": 0.9,
+      "traits": [
+        "BURROWED"
+      ]
+    },
+    {
+      "id": "shrike_manta",
+      "name": "Shrike Manta",
+      "domain": "AIR",
+      "speed": 1.7,
+      "baseHp": 58,
+      "armor": 0,
+      "bounty": 6,
+      "lifeDamage": 1,
+      "attackDamage": 0,
+      "attackRate": 0,
+      "traits": [
+        "FLYER"
+      ]
+    },
+    {
+      "id": "hive_matriarch",
+      "name": "Hive-Matriarch",
+      "domain": "GROUND",
+      "speed": 0.55,
+      "baseHp": 760,
+      "armor": 10,
+      "bounty": 80,
+      "lifeDamage": 8,
+      "attackDamage": 35,
+      "attackRate": 0.5,
+      "traits": [
+        "BOSS",
+        "ARMORED",
+        "EMP_ROAR"
+      ],
+      "empRoarThresholds": [
+        0.66,
+        0.33
+      ],
+      "empDisableDurationSec": 3.5,
+      "empSpawnEnemyId": "skitterling",
+      "empSpawnCount": 6
+    }
+  ],
+  "techPerks": [
+    {
+      "id": "arc_conduit_grid",
+      "name": "Arc-Conduit Grid",
+      "description": "Connected Pylons arc lightning between adjacent nodes, dealing 12 damage to crossing enemies.",
+      "effectType": "ARC_CONDUIT_GRID",
+      "magnitude": 12,
+      "draftWaves": [
+        3,
+        6,
+        9
+      ]
+    },
+    {
+      "id": "combat_weld_drones",
+      "name": "Combat Weld-Drones",
+      "description": "Every completed fusion triggers an orbital shockwave stun lasting 2.5s around the target tile.",
+      "effectType": "COMBAT_WELD_DRONES",
+      "magnitude": 2.5,
+      "draftWaves": [
+        3,
+        6,
+        9
+      ]
+    },
+    {
+      "id": "overclocked_extractors",
+      "name": "Overclocked Extractors",
+      "description": "Extractor Rigs yield +50% credits and detonate for AoE damage when destroyed.",
+      "effectType": "OVERCLOCKED_EXTRACTORS",
+      "magnitude": 0.5,
+      "draftWaves": [
+        3,
+        6,
+        9
+      ]
+    },
+    {
+      "id": "high_ground_optics",
+      "name": "High-Ground Optics",
+      "description": "Combat structures placed on Canyon Rim Perches gain +20% range.",
+      "effectType": "HIGH_GROUND_OPTICS",
+      "magnitude": 0.2,
+      "draftWaves": [
+        3,
+        6,
+        9
+      ]
+    },
+    {
+      "id": "rapid_drop_bays",
+      "name": "Rapid Drop Bays",
+      "description": "Vanguard Troopers, Wardens, and Goliath Mechs respawn 35% faster.",
+      "effectType": "RAPID_DROP_BAYS",
+      "magnitude": 0.35,
+      "draftWaves": [
+        3,
+        6,
+        9
+      ]
+    },
+    {
+      "id": "capacitor_reserves",
+      "name": "Capacitor Reserves",
+      "description": "Structures in Brownout retain 80% armor and recover full power 25% faster.",
+      "effectType": "CAPACITOR_RESERVES",
+      "magnitude": 0.8,
+      "draftWaves": [
+        3,
+        6,
+        9
+      ]
+    }
+  ],
+  "maps": [
+    {
+      "id": "rust_basalt_badlands",
+      "name": "Sector I — Rust-Basalt Badlands",
+      "biome": "rust_basalt",
+      "width": 32,
+      "height": 20,
+      "grid": [
+        "################################",
+        "##########....S########.......##",
+        "##########.....#######.......S##",
+        "#########RG.#R########........##",
+        "#####R###R........###R..GRR#####",
+        "###....T.#........R......#######",
+        "###......#####RR.........#######",
+        "###..#R..#######.........#######",
+        "##R..R#..R####.......R##########",
+        "#S...##..#R#...CC....###G#######",
+        "#....#R..##R...CC........###..S#",
+        "#....##..................#R#...#",
+        "#######......####..#RR...#R#...#",
+        "#######.#R####RR#..###.........#",
+        "#######.###........R##.........#",
+        "#######T###........G#####R######",
+        "##########R..#R#################",
+        "###########......###############",
+        "###########....S.###############",
+        "################################"
+      ],
+      "coreCells": [
+        {
+          "x": 15,
+          "y": 9
+        },
+        {
+          "x": 16,
+          "y": 9
+        },
+        {
+          "x": 15,
+          "y": 10
+        },
+        {
+          "x": 16,
+          "y": 10
+        }
+      ],
+      "rifts": [
+        {
+          "id": "rift_west",
+          "name": "West Gulch Rift",
+          "x": 1,
+          "y": 9,
+          "wakeWave": 1
+        },
+        {
+          "id": "rift_north",
+          "name": "North Mesa Rift",
+          "x": 14,
+          "y": 1,
+          "wakeWave": 3
+        },
+        {
+          "id": "rift_east",
+          "name": "East Iron Canyon",
+          "x": 30,
+          "y": 10,
+          "wakeWave": 5
+        },
+        {
+          "id": "rift_south",
+          "name": "South Basalt Sink",
+          "x": 15,
+          "y": 18,
+          "wakeWave": 7
+        },
+        {
+          "id": "rift_northeast",
+          "name": "Northeast Caldera",
+          "x": 29,
+          "y": 2,
+          "wakeWave": 9
+        }
+      ],
+      "geysers": [
+        {
+          "id": "geyser_north",
+          "x": 10,
+          "y": 3,
+          "linkedRiftId": "rift_north",
+          "earlyWakeDeltaWaves": 1
+        },
+        {
+          "id": "geyser_east",
+          "x": 24,
+          "y": 9,
+          "linkedRiftId": "rift_east",
+          "earlyWakeDeltaWaves": 2
+        },
+        {
+          "id": "geyser_south",
+          "x": 19,
+          "y": 15,
+          "linkedRiftId": "rift_south",
+          "earlyWakeDeltaWaves": 2
+        },
+        {
+          "id": "geyser_northeast",
+          "x": 24,
+          "y": 4,
+          "linkedRiftId": "rift_northeast",
+          "earlyWakeDeltaWaves": 2
+        }
+      ],
+      "techPods": [
+        {
+          "id": "pod_northwest",
+          "x": 7,
+          "y": 5,
+          "creditBonus": 45
+        },
+        {
+          "id": "pod_southwest",
+          "x": 7,
+          "y": 15,
+          "creditBonus": 45
+        }
+      ],
+      "startingCredits": 300,
+      "coreLives": 20,
+      "towerCoverageFraction": 0.65,
+      "techDraftWaves": [
+        3,
+        6,
+        9
+      ],
+      "waves": [
+        {
+          "wave": 1,
+          "stipendCredits": 115,
+          "groups": [
+            {
+              "riftId": "rift_west",
+              "enemyId": "skitterling",
+              "count": 8,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 0.5
+            }
+          ]
+        },
+        {
+          "wave": 2,
+          "stipendCredits": 275,
+          "groups": [
+            {
+              "riftId": "rift_west",
+              "enemyId": "skitterling",
+              "count": 8,
+              "spawnIntervalSec": 0.9,
+              "startDelaySec": 0.5
+            }
+          ]
+        },
+        {
+          "wave": 3,
+          "stipendCredits": 170,
+          "groups": [
+            {
+              "riftId": "rift_west",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.8,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "skitterling",
+              "count": 4,
+              "spawnIntervalSec": 0.85,
+              "startDelaySec": 1.5
+            }
+          ]
+        },
+        {
+          "wave": 4,
+          "stipendCredits": 250,
+          "groups": [
+            {
+              "riftId": "rift_west",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.4,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.85,
+              "startDelaySec": 1.5
+            }
+          ]
+        },
+        {
+          "wave": 5,
+          "stipendCredits": 25,
+          "groups": [
+            {
+              "riftId": "rift_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 3,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_west",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.75,
+              "startDelaySec": 1
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.4,
+              "startDelaySec": 2
+            }
+          ]
+        },
+        {
+          "wave": 6,
+          "stipendCredits": 25,
+          "groups": [
+            {
+              "riftId": "rift_east",
+              "enemyId": "sand_stalker",
+              "count": 3,
+              "spawnIntervalSec": 1.3,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_west",
+              "enemyId": "skitterling",
+              "count": 4,
+              "spawnIntervalSec": 0.7,
+              "startDelaySec": 1
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 3,
+              "startDelaySec": 2
+            }
+          ]
+        },
+        {
+          "wave": 7,
+          "stipendCredits": 450,
+          "groups": [
+            {
+              "riftId": "rift_south",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1.3,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.8,
+              "startDelaySec": 1
+            },
+            {
+              "riftId": "rift_west",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 2
+            }
+          ]
+        },
+        {
+          "wave": 8,
+          "stipendCredits": 280,
+          "groups": [
+            {
+              "riftId": "rift_west",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "shrike_manta",
+              "count": 2,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 1
+            },
+            {
+              "riftId": "rift_south",
+              "enemyId": "skitterling",
+              "count": 4,
+              "spawnIntervalSec": 0.6,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "rift_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.8,
+              "startDelaySec": 2
+            }
+          ]
+        },
+        {
+          "wave": 9,
+          "stipendCredits": 495,
+          "groups": [
+            {
+              "riftId": "rift_northeast",
+              "enemyId": "shrike_manta",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_west",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.6,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "rift_east",
+              "enemyId": "sand_stalker",
+              "count": 1,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "rift_south",
+              "enemyId": "skitterling",
+              "count": 4,
+              "spawnIntervalSec": 0.55,
+              "startDelaySec": 2
+            }
+          ]
+        },
+        {
+          "wave": 10,
+          "stipendCredits": 25,
+          "groups": [
+            {
+              "riftId": "rift_west",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.55,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "rift_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.4,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 1
+            },
+            {
+              "riftId": "rift_northeast",
+              "enemyId": "shrike_manta",
+              "count": 2,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "rift_south",
+              "enemyId": "grid_leaper",
+              "count": 1,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 2
+            }
+          ]
+        },
+        {
+          "wave": 11,
+          "stipendCredits": 155,
+          "groups": [
+            {
+              "riftId": "rift_north",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.2,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "rift_south",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.4,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_west",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 1
+            },
+            {
+              "riftId": "rift_east",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 0.95,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "rift_northeast",
+              "enemyId": "shrike_manta",
+              "count": 2,
+              "spawnIntervalSec": 0.9,
+              "startDelaySec": 1.5
+            }
+          ]
+        },
+        {
+          "wave": 12,
+          "stipendCredits": 300,
+          "groups": [
+            {
+              "riftId": "rift_west",
+              "enemyId": "hive_matriarch",
+              "count": 1,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "rift_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.8,
+              "startDelaySec": 2
+            },
+            {
+              "riftId": "rift_north",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 3
+            },
+            {
+              "riftId": "rift_northeast",
+              "enemyId": "shrike_manta",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 3.5
+            },
+            {
+              "riftId": "rift_south",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.55,
+              "startDelaySec": 4
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
