@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "assetPack": "asset-pack.json",
+  "atlas_hashes": {
+    "terrain_props.webp": "23759a8c8bec818d167bdbfa0bddccafdef184b616866b30329a1df752beaebe",
+    "structures_bases.webp": "346f150eac19b4ff9a64a34e58b7d1799d47505f984ae8d31f29ac3a780b589c",
+    "structures_barrels.webp": "a2574207311209ece636257dd2d1fa4d66299699513d151f658a8a6108c5f7fd",
+    "units_enemies.webp": "20e62afba76bc1e733d9048a562f3b97a6ce3666b97cefb20eaca8b7da35703a"
+  }
+}

@@ -8,6 +8,7 @@ import {
   type StructureDef,
   type TargetPriority
 } from "../sim/index.js";
+import { loadAssetPack } from "./assets.js";
 import { ProceduralAudio } from "./audio.js";
 import { BasinCamera } from "./camera.js";
 import { FrontierRenderer, type InteractionState, type RenderFxItem } from "./renderer.js";
@@ -595,6 +596,20 @@ if (debugFlags.forceTutorial || metaSave.tutorialStatus === "PENDING") {
   jitCallout.classList.remove("hidden");
 }
 syncHud();
+
+void loadAssetPack().then((pack) => {
+  if (pack) {
+    renderer.setAssetPack(pack);
+    spriteMode = "asset-pack";
+    syncHud();
+  }
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
 
 function frame(nowMs: number): void {
   const rawDt = Math.min(0.25, Math.max(0, (nowMs - lastFrameMs) / 1000));
