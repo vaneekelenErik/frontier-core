@@ -59,6 +59,10 @@ for (const e of content.enemies) {
   }
 }
 
+if (pack.atlases["basin"] && !manifest.atlas_hashes[pack.atlases["basin"]]) {
+  errors.push(`Missing SHA-256 hash for basin atlas: ${pack.atlases["basin"]}`);
+}
+
 if (errors.length > 0) {
   console.error("qa:assets FAILED:");
   for (const err of errors) console.error(`  - ${err}`);
@@ -66,5 +70,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `qa:assets PASS | ${Object.keys(manifest.atlas_hashes).length} WebP atlases SHA-256 verified | ${Object.keys(pack.baseFrames).length} structure bases | ${Object.keys(pack.barrelFrames).length} barrels | ${Object.keys(pack.unitFrames).length} unit strips (4-tuple pivots intact)`
+  `qa:assets PASS | ${Object.keys(manifest.atlas_hashes).length} WebP atlases SHA-256 verified | basin=${pack.atlases["basin"] ?? "none"} | ${Object.keys(pack.baseFrames).length} structure bases | ${Object.keys(pack.barrelFrames).length} barrels | ${Object.keys(pack.unitFrames).length} unit strips (4-tuple pivots intact)`
 );

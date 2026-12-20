@@ -1,4 +1,4 @@
-const CACHE_NAME = "frontier-core-v1.0.0";
+const CACHE_NAME = "frontier-core-v1.1.0";
 const CORE_SHELL_URLS = [
   "./",
   "./index.html",

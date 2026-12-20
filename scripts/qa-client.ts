@@ -134,6 +134,14 @@ async function verifyViewport(
 
     const after = await page.evaluate(() => ({ ...window.__TD_DEBUG__ }));
 
+    if (label === "desktop") {
+      // Wait briefly until Wave 1 enemies emerge along the canyon trail, then capture showcase screenshot
+      await page.waitForFunction(() => (window.__TD_DEBUG__?.enemyCount ?? 0) >= 2, null, { timeout: 10_000 }).catch(() => {});
+      await page.screenshot({ path: "/tmp/fc_e2e_combat.png" });
+    } else if (label === "mobile-landscape") {
+      await page.screenshot({ path: "/tmp/fc_e2e_mobile.png" });
+    }
+
     // Verify HUD bounds fit viewport without horizontal overflow
     const hudCheck = await page.evaluate(() => {
       const top = document.getElementById("top-bar")?.getBoundingClientRect();

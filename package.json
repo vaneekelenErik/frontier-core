@@ -9,7 +9,7 @@
     "test": "vitest run",
     "dev": "vite",
     "build": "vite build",
-    "build:assets": "python3 scripts/build-assets.py",
+    "build:assets": "python3 scripts/pack-generated-assets.py",
     "qa:assets": "tsx scripts/qa-assets.ts",
     "qa:sw": "tsx scripts/qa-sw-sync.ts",
     "qa:e2e": "tsx scripts/qa-client.ts"

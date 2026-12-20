@@ -11,6 +11,7 @@ import {
 import { loadAssetPack } from "./assets.js";
 import { ProceduralAudio } from "./audio.js";
 import { BasinCamera } from "./camera.js";
+import { FxRng } from "./fxRng.js";
 import { FrontierRenderer, type InteractionState, type RenderFxItem } from "./renderer.js";
 import {
   clearRunSave,
@@ -129,6 +130,15 @@ function enqueue(cmd: Command): void {
   engine.enqueue({ ...cmd, tick: engine.snapshot().tick });
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  POWER: "POWER",
+  SWARM_DPS: "SWARM",
+  ARTILLERY: "SPLASH",
+  CONTROL: "SLOW",
+  BLOCKER: "SQUAD",
+  ECONOMY: "MINER"
+};
+
 function renderBuildDock(): void {
   buildDock.innerHTML = "";
   buildDefs.forEach((def, idx) => {
@@ -139,7 +149,7 @@ function renderBuildDock(): void {
       <span class="build-key">${idx + 1}</span>
       <span class="build-name">${def.name}</span>
       <span class="build-meta">
-        <span>${def.role.slice(0, 6)}</span>
+        <span>${ROLE_LABELS[def.role] ?? def.role}</span>
         <span class="build-cost">${def.cost}c</span>
       </span>
     `;
@@ -323,18 +333,26 @@ function handleEvents(events: readonly SimEvent[]): void {
         audio.playWaveClear();
         saveRunSave(engine.serializeRunSave());
         break;
+      case "DAMAGE_DEALT":
+        renderer.notifyHit(ev.targetId);
+        break;
       case "ENEMY_KILLED":
         audio.playKill();
+        renderer.notifyKill(ev.x, ev.y, ev.bounty);
         break;
     }
   }
 }
 
+const shakeRng = new FxRng(0x9f1e2d3c);
+let shakeMag = 0;
+
 function drainCombatFx(): void {
   const incoming = engine.consumeEffects();
   for (const e of incoming) {
-    if (e.kind === "SHOT" || e.kind === "BEAM" || e.kind === "SPLASH" || e.kind === "TESLA") {
-      renderer.notifyShot(e.fromX, e.fromY, e.toX, e.toY);
+    renderer.notifyShot(e.fromX, e.fromY, e.toX, e.toY, currSnap, e.kind);
+    if (e.kind === "SPLASH" || e.kind === "EMP" || e.kind === "FUSION") {
+      shakeMag = Math.min(5, Math.max(shakeMag, e.kind === "EMP" ? 4.5 : e.kind === "FUSION" ? 3.5 : 2.2));
     }
     fxList.push({
       kind: e.kind,
@@ -344,7 +362,16 @@ function drainCombatFx(): void {
       toY: e.toY,
       radius: e.radius ?? 0.5,
       age: 0,
-      duration: e.kind === "FUSION" || e.kind === "EMP" ? 0.65 : e.kind === "SPLASH" ? 0.32 : 0.14
+      duration:
+        e.kind === "FUSION" || e.kind === "EMP"
+          ? 0.72
+          : e.kind === "SPLASH"
+            ? 0.56
+            : e.kind === "CRYO"
+              ? 0.36
+              : e.kind === "BEAM"
+                ? 0.22
+                : 0.16
     });
   }
   if (fxList.length > 180) {
@@ -548,6 +575,7 @@ btnRestart.addEventListener("click", () => {
   currSnap = prevSnap;
   lastModalKey = "";
   fxList.length = 0;
+  renderer.resetFx();
   interaction.selectedEntityId = null;
   interaction.selectedBuildId = "relay_pylon";
   endModal.classList.add("hidden");
@@ -649,6 +677,17 @@ function frame(nowMs: number): void {
     }
   }
 
+  if (shakeMag > 0.1) {
+    camera.shakeX = shakeRng.range(-shakeMag, shakeMag);
+    camera.shakeY = shakeRng.range(-shakeMag, shakeMag);
+    shakeMag *= Math.pow(0.04, rawDt);
+  } else {
+    camera.shakeX = 0;
+    camera.shakeY = 0;
+    shakeMag = 0;
+  }
+
+  renderer.stepVisuals(rawDt, engine, currSnap);
   const alpha = Math.max(0, Math.min(1, accumulator / FIXED_DT));
   renderer.render(engine, camera, prevSnap, currSnap, alpha, timeSec, fxList, interaction);
   requestAnimationFrame(frame);

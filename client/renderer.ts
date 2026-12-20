@@ -8,6 +8,7 @@ import {
   type StructureDef
 } from "../sim/index.js";
 import type { BasinCamera } from "./camera.js";
+import { FxRng } from "./fxRng.js";
 
 export interface SpriteRect {
   x: number;
@@ -18,6 +19,7 @@ export interface SpriteRect {
 }
 
 export interface LoadedAssetPack {
+  basin: ImageBitmap | null;
   terrain: ImageBitmap;
   bases: ImageBitmap;
   barrels: ImageBitmap;
@@ -37,6 +39,35 @@ export interface RenderFxItem {
   radius: number;
   age: number;
   duration: number;
+}
+
+export interface ParticleItem {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  age: number;
+  duration: number;
+  gravity: number;
+}
+
+export interface FloatingTextItem {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  age: number;
+  duration: number;
+}
+
+export interface ScorchDecal {
+  x: number;
+  y: number;
+  radius: number;
+  alpha: number;
 }
 
 export interface InteractionState {
@@ -73,6 +104,11 @@ const ENEMY_COLORS: Record<string, string> = {
   hive_matriarch: "#d93870"
 };
 
+function lerpAngle(current: number, target: number, t: number): number {
+  let diff = ((target - current + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  return current + diff * t;
+}
+
 export class FrontierRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -80,10 +116,19 @@ export class FrontierRenderer {
   private readonly powerMaskCtx: CanvasRenderingContext2D;
   private readonly fogCanvas: HTMLCanvasElement;
   private readonly fogCtx: CanvasRenderingContext2D;
+  private readonly fxRng = new FxRng(0xca11ab1e);
   private assetPack: LoadedAssetPack | null = null;
   private readonly aimAngles = new Map<number, number>();
+  private readonly targetAimAngles = new Map<number, number>();
   private readonly recoilMap = new Map<number, number>();
+  private readonly muzzleFlashMap = new Map<number, number>();
+  private readonly hitFlashMap = new Map<number, number>();
   private readonly lastEnemyX = new Map<number, number>();
+  private readonly lastUnitX = new Map<number, number>();
+  private readonly particles: ParticleItem[] = [];
+  private readonly floatingTexts: FloatingTextItem[] = [];
+  private readonly scorches: ScorchDecal[] = [];
+  private ambientTimer = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -114,11 +159,189 @@ export class FrontierRenderer {
     return this.assetPack !== null;
   }
 
-  notifyShot(fromX: number, fromY: number, toX: number, toY: number, entityId?: number): void {
+  resetFx(): void {
+    this.particles.length = 0;
+    this.floatingTexts.length = 0;
+    this.scorches.length = 0;
+    this.aimAngles.clear();
+    this.targetAimAngles.clear();
+    this.recoilMap.clear();
+    this.muzzleFlashMap.clear();
+    this.hitFlashMap.clear();
+    this.lastEnemyX.clear();
+    this.lastUnitX.clear();
+  }
+
+  notifyShot(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    snap: Readonly<SimSnapshot>,
+    kind: CombatEffectTelemetry["kind"]
+  ): void {
     const angle = Math.atan2(toY - fromY, toX - fromX);
-    if (entityId !== undefined) {
-      this.aimAngles.set(entityId, angle);
-      this.recoilMap.set(entityId, 1.0);
+    const sx = Math.floor(fromX);
+    const sy = Math.floor(fromY);
+    const shooter = snap.structures.find((s) => s.cellX === sx && s.cellY === sy);
+    if (shooter) {
+      this.targetAimAngles.set(shooter.entityId, angle);
+      if (!this.aimAngles.has(shooter.entityId)) {
+        this.aimAngles.set(shooter.entityId, angle);
+      }
+      this.recoilMap.set(shooter.entityId, kind === "SPLASH" ? 1.0 : 0.72);
+      this.muzzleFlashMap.set(shooter.entityId, 1.0);
+    }
+
+    // Muzzle flash sparks
+    const tipX = fromX + Math.cos(angle) * 0.42;
+    const tipY = fromY + Math.sin(angle) * 0.42;
+    const sparkColor =
+      kind === "BEAM" ? "#d5aaff" : kind === "TESLA" || kind === "ARC" ? "#7af4ff" : "#ffe082";
+    const count = kind === "SPLASH" ? 6 : 3;
+    for (let i = 0; i < count; i++) {
+      const a = angle + this.fxRng.range(-0.55, 0.55);
+      const sp = this.fxRng.range(1.2, 3.2);
+      this.spawnParticle(tipX, tipY, Math.cos(a) * sp, Math.sin(a) * sp, 0.08, sparkColor, 0.22);
+    }
+
+    // Impact burst & scorch decals
+    if (kind === "SPLASH" || kind === "FUSION") {
+      if (kind === "SPLASH") {
+        this.scorches.push({ x: toX, y: toY, radius: 0.45 + this.fxRng.range(0, 0.25), alpha: 0.42 });
+        if (this.scorches.length > 48) this.scorches.shift();
+      }
+      const n = kind === "FUSION" ? 18 : 12;
+      const pColor = kind === "FUSION" ? "#ffd166" : "#ff9442";
+      for (let i = 0; i < n; i++) {
+        const a = this.fxRng.range(0, Math.PI * 2);
+        const sp = this.fxRng.range(0.8, 3.8);
+        this.spawnParticle(toX, toY, Math.cos(a) * sp, Math.sin(a) * sp, this.fxRng.range(0.06, 0.14), i % 3 === 0 ? "#fff3c4" : pColor, this.fxRng.range(0.25, 0.55));
+      }
+    } else if (kind === "BEAM") {
+      for (let i = 0; i < 6; i++) {
+        const a = this.fxRng.range(0, Math.PI * 2);
+        const sp = this.fxRng.range(0.8, 2.4);
+        this.spawnParticle(toX, toY, Math.cos(a) * sp, Math.sin(a) * sp, 0.07, "#e0b8ff", 0.24);
+      }
+    }
+  }
+
+  notifyHit(enemyId: number): void {
+    this.hitFlashMap.set(enemyId, 1.0);
+  }
+
+  notifyKill(x: number, y: number, bounty: number): void {
+    for (let i = 0; i < 10; i++) {
+      const a = this.fxRng.range(0, Math.PI * 2);
+      const sp = this.fxRng.range(0.8, 3.2);
+      this.spawnParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, this.fxRng.range(0.05, 0.11), i % 2 === 0 ? "#ff6b5e" : "#ffb443", this.fxRng.range(0.24, 0.48));
+    }
+    if (bounty > 0) {
+      this.floatingTexts.push({
+        x,
+        y: y - 0.35,
+        vy: -1.1,
+        text: `+${bounty}c`,
+        color: "#ffd166",
+        age: 0,
+        duration: 0.9
+      });
+    }
+  }
+
+  private spawnParticle(
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    size: number,
+    color: string,
+    duration: number,
+    gravity = 0
+  ): void {
+    if (this.particles.length > 260) this.particles.shift();
+    this.particles.push({ x, y, vx, vy, size, color, age: 0, duration, gravity });
+  }
+
+  stepVisuals(dt: number, engine: FrontierSimEngine, snap: Readonly<SimSnapshot>): void {
+    // Update turret rotation smoothing & recoil springs
+    for (const s of snap.structures) {
+      const target = this.targetAimAngles.get(s.entityId);
+      if (target !== undefined) {
+        const curr = this.aimAngles.get(s.entityId) ?? target;
+        this.aimAngles.set(s.entityId, lerpAngle(curr, target, Math.min(1, dt * 14)));
+      }
+      const rec = this.recoilMap.get(s.entityId) ?? 0;
+      if (rec > 0) this.recoilMap.set(s.entityId, Math.max(0, rec - dt * 5.2));
+      const mf = this.muzzleFlashMap.get(s.entityId) ?? 0;
+      if (mf > 0) this.muzzleFlashMap.set(s.entityId, Math.max(0, mf - dt * 12));
+    }
+
+    for (const [id, v] of this.hitFlashMap) {
+      const next = v - dt * 9;
+      if (next <= 0) this.hitFlashMap.delete(id);
+      else this.hitFlashMap.set(id, next);
+    }
+
+    // Update particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      if (!p) continue;
+      p.age += dt;
+      if (p.age >= p.duration) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+    }
+
+    // Update floating bounty text
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      if (!ft) continue;
+      ft.age += dt;
+      if (ft.age >= ft.duration) {
+        this.floatingTexts.splice(i, 1);
+        continue;
+      }
+      ft.y += ft.vy * dt;
+      ft.vy *= 0.96;
+    }
+
+    // Subtle ambient world life: rift embers, geyser steam, tech pod motes
+    this.ambientTimer += dt;
+    if (this.ambientTimer >= 0.16) {
+      this.ambientTimer = 0;
+      const map = engine.getMap();
+      for (const r of snap.rifts) {
+        if (!r.awake && this.fxRng.next() > 0.25) continue;
+        this.spawnParticle(
+          r.x + 0.5 + this.fxRng.range(-0.35, 0.35),
+          r.y + 0.5 + this.fxRng.range(-0.25, 0.25),
+          this.fxRng.range(-0.25, 0.25),
+          this.fxRng.range(-0.9, -0.35),
+          this.fxRng.range(0.04, 0.09),
+          r.awake ? "#ff5c72" : "#ff9b70",
+          this.fxRng.range(0.6, 1.1)
+        );
+      }
+      for (const g of map.geysers) {
+        if (this.fxRng.next() > 0.5) continue;
+        this.spawnParticle(
+          g.x + 0.5 + this.fxRng.range(-0.25, 0.25),
+          g.y + 0.45,
+          this.fxRng.range(-0.15, 0.15),
+          this.fxRng.range(-0.7, -0.3),
+          this.fxRng.range(0.05, 0.1),
+          "#ffd87a",
+          this.fxRng.range(0.7, 1.2)
+        );
+      }
     }
   }
 
@@ -146,8 +369,8 @@ export class FrontierRenderer {
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Outer abyss backdrop
-    ctx.fillStyle = "#0e1319";
+    // Deep volcanic stone backdrop around basin
+    ctx.fillStyle = "#18100d";
     ctx.fillRect(0, 0, cssW, cssH);
 
     const map = engine.getMap();
@@ -157,30 +380,44 @@ export class FrontierRenderer {
     ctx.save();
     ctx.translate(origin.x, origin.y);
 
-    // 1. Sculpted Canyon-Basin Terrain
-    this.drawTerrain(ctx, map, px, timeSec);
+    // 1. Painted Rust-Basalt Canyon Basin + Terrain Props
+    this.drawTerrain(ctx, map, currSnap, px, timeSec, interaction);
 
-    // 2. Darkened Frontier Fog outside connected Power Grid + Unioned Glowing Cyan Ring
+    // 2. Scorch decals left by artillery explosions
+    for (const sc of this.scorches) {
+      const g = ctx.createRadialGradient(sc.x * px, sc.y * px, 0, sc.x * px, sc.y * px, sc.radius * px);
+      g.addColorStop(0, `rgba(20, 12, 8, ${sc.alpha})`);
+      g.addColorStop(1, "rgba(20, 12, 8, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sc.x * px, sc.y * px, sc.radius * px, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Darkened Frontier Fog outside connected Power Grid + Unioned Glowing Cyan Ring
     const power = engine.getPowerTelemetry();
     this.drawPowerGridAndFog(ctx, map.width, map.height, px, power, timeSec);
 
-    // 3. Animated Seismic Migration Trails from active Rifts
+    // 4. Animated Seismic Migration Trails from active Rifts
     this.drawMigrationTrails(ctx, engine, currSnap, px, timeSec);
 
-    // 4. Structures (Symmetrical bases + code-rotated barrels + Brownout flicker + fusion indicators)
+    // 5. Structures (Nano Banana 3 bases + smoothly tracking recoiling barrels + Weld-Drones)
     const structDefs = new Map(engine.getContent().structures.map((s) => [s.id, s]));
     this.drawStructures(ctx, currSnap, structDefs, px, timeSec, interaction);
 
-    // 5. Mobile Squad Units (Troopers, Wardens, Goliath Siege-Mech)
+    // 6. Mobile Squad Units (4-frame animated Trooper / Warden / Goliath Mech)
     this.drawSquadUnits(ctx, engine.getSquadUnits(), currSnap, structDefs, px, timeSec);
 
-    // 6. Enemies (interpolated read-only between prevSnap & currSnap, flipped via scaleX = -1)
+    // 7. Enemies (4-frame animated strips, flipped via scaleX = -1, hit-flash & flyer shadow)
     this.drawEnemies(ctx, prevSnap, currSnap, alpha, px, timeSec);
 
-    // 7. Combat Effects (tracers, beams, mortar craters, cryo pulses, Tesla arcs, EMP roars)
-    this.drawFx(ctx, fxList, px);
+    // 8. Travelling Projectiles, Beams, Explosions, Cryo Waves, Tesla Arcs
+    this.drawFx(ctx, fxList, px, timeSec);
 
-    // 8. Build / Drag-to-Fuse Ghost Preview & Selected Range Ring
+    // 9. Particles & Floating Bounty Popups
+    this.drawParticlesAndText(ctx, px);
+
+    // 10. Build / Drag-to-Fuse Ghost Preview & Selected Range Ring
     this.drawInteractionOverlays(ctx, engine, currSnap, structDefs, px, interaction, timeSec);
 
     ctx.restore();
@@ -190,42 +427,47 @@ export class FrontierRenderer {
   private drawTerrain(
     ctx: CanvasRenderingContext2D,
     map: ReturnType<FrontierSimEngine["getMap"]>,
+    snap: Readonly<SimSnapshot>,
     px: number,
-    timeSec: number
+    timeSec: number,
+    interaction: InteractionState
   ): void {
     const worldW = map.width * px;
     const worldH = map.height * px;
-
-    // Warm rust-basalt regolith base
-    const grad = ctx.createRadialGradient(
-      worldW * 0.5,
-      worldH * 0.5,
-      worldW * 0.1,
-      worldW * 0.5,
-      worldH * 0.5,
-      worldW * 0.65
-    );
-    grad.addColorStop(0, "#6c4835");
-    grad.addColorStop(0.55, "#543728");
-    grad.addColorStop(1, "#39241b");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, worldW, worldH);
-
-    // Subtle logical grid
-    ctx.strokeStyle = "rgba(255, 224, 196, 0.06)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= map.width; x++) {
-      ctx.moveTo(x * px, 0);
-      ctx.lineTo(x * px, worldH);
-    }
-    for (let y = 0; y <= map.height; y++) {
-      ctx.moveTo(0, y * px);
-      ctx.lineTo(worldW, y * px);
-    }
-    ctx.stroke();
-
     const ap = this.assetPack;
+
+    if (ap?.basin) {
+      ctx.drawImage(ap.basin, 0, 0, worldW, worldH);
+    } else {
+      const grad = ctx.createRadialGradient(
+        worldW * 0.5, worldH * 0.5, worldW * 0.1,
+        worldW * 0.5, worldH * 0.5, worldW * 0.65
+      );
+      grad.addColorStop(0, "#6c4835");
+      grad.addColorStop(0.55, "#543728");
+      grad.addColorStop(1, "#39241b");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, worldW, worldH);
+    }
+
+    // Subtle tactical grid & Rim Perch highlight brackets when placing a build card
+    const showHints = interaction.selectedBuildId !== null;
+    if (showHints) {
+      ctx.strokeStyle = "rgba(255, 224, 196, 0.10)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0; x <= map.width; x++) {
+        ctx.moveTo(x * px, 0);
+        ctx.lineTo(x * px, worldH);
+      }
+      for (let y = 0; y <= map.height; y++) {
+        ctx.moveTo(0, y * px);
+        ctx.lineTo(worldW, y * px);
+      }
+      ctx.stroke();
+    }
+
+    const riftById = new Map(snap.rifts.map((r) => [r.id, r]));
 
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -233,79 +475,71 @@ export class FrontierRenderer {
         const cx = x * px;
         const cy = y * px;
 
-        if (t === "FLOOR") continue;
-
-        if (t === "MESA") {
-          if (ap?.terrainFrames["mesa"]) {
-            const f = ap.terrainFrames["mesa"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - 1, cy - 1, px + 2, px + 2);
-          } else {
+        if (!ap?.basin) {
+          if (t === "MESA") {
             ctx.fillStyle = "#2b1d18";
             ctx.fillRect(cx, cy, px + 0.5, px + 0.5);
             ctx.fillStyle = "#3f2a22";
             ctx.fillRect(cx + 1, cy + 1, px - 2, px - Math.max(3, px * 0.14));
-            ctx.fillStyle = "rgba(255, 190, 145, 0.08)";
-            ctx.fillRect(cx + 2, cy + 2, px - 4, 2);
-          }
-        } else if (t === "RIM") {
-          if (ap?.terrainFrames["rim"]) {
-            const f = ap.terrainFrames["rim"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx, cy, px, px);
-          } else {
+          } else if (t === "RIM") {
             ctx.fillStyle = "#7a533c";
             ctx.fillRect(cx + 1, cy + 1, px - 2, px - 2);
             ctx.strokeStyle = "#d9a273";
             ctx.lineWidth = Math.max(1, px * 0.045);
             ctx.strokeRect(cx + 2, cy + 2, px - 4, px - 4);
-            ctx.fillStyle = "rgba(255, 224, 180, 0.14)";
-            ctx.fillRect(cx + 3, cy + 3, px - 6, px * 0.16);
           }
-        } else if (t === "GEYSER") {
+        } else if (showHints && t === "RIM") {
+          ctx.strokeStyle = "rgba(255, 214, 150, 0.48)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(cx + 3, cy + 3, px - 6, px - 6);
+        }
+
+        if (t === "GEYSER") {
+          const pulse = 0.72 + 0.28 * Math.sin(timeSec * 3.4 + x);
+          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * 0.65);
+          g.addColorStop(0, `rgba(255, 209, 102, ${0.42 * pulse})`);
+          g.addColorStop(1, "rgba(255, 209, 102, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx + px / 2, cy + px / 2, px * 0.65, 0, Math.PI * 2);
+          ctx.fill();
           if (ap?.terrainFrames["geyser"]) {
             const f = ap.terrainFrames["geyser"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx, cy, px, px);
-          } else {
-            const pulse = 0.7 + 0.3 * Math.sin(timeSec * 3.2 + x);
-            ctx.fillStyle = `rgba(255, 209, 102, ${0.28 * pulse})`;
-            ctx.beginPath();
-            ctx.arc(cx + px / 2, cy + px / 2, px * 0.44, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#ffd166";
-            ctx.beginPath();
-            ctx.arc(cx + px / 2, cy + px / 2, px * 0.2, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.1, cy - px * 0.15, px * 1.2, px * 1.2);
           }
         } else if (t === "TECH_POD") {
+          const pulse = 0.7 + 0.3 * Math.sin(timeSec * 3.0 + y);
+          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * 0.6);
+          g.addColorStop(0, `rgba(56, 224, 255, ${0.38 * pulse})`);
+          g.addColorStop(1, "rgba(56, 224, 255, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx + px / 2, cy + px / 2, px * 0.6, 0, Math.PI * 2);
+          ctx.fill();
           if (ap?.terrainFrames["tech_pod"]) {
             const f = ap.terrainFrames["tech_pod"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx, cy, px, px);
-          } else {
-            ctx.fillStyle = "rgba(104, 240, 255, 0.25)";
-            ctx.fillRect(cx + px * 0.15, cy + px * 0.15, px * 0.7, px * 0.7);
-            ctx.strokeStyle = "#68f0ff";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(cx + px * 0.2, cy + px * 0.2, px * 0.6, px * 0.6);
+            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.05, cy - px * 0.08, px * 1.1, px * 1.1);
           }
         } else if (t === "RIFT") {
+          const rDef = map.rifts.find((rr) => rr.x === x && rr.y === y);
+          const awake = rDef ? riftById.get(rDef.id)?.awake === true : false;
+          const p = 0.75 + 0.25 * Math.sin(timeSec * (awake ? 5.2 : 2.2) + y);
+          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * (awake ? 0.92 : 0.72));
+          g.addColorStop(0, awake ? `rgba(255, 62, 92, ${0.58 * p})` : `rgba(180, 62, 92, ${0.28 * p})`);
+          g.addColorStop(1, "rgba(255, 62, 92, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx + px / 2, cy + px / 2, px * (awake ? 0.92 : 0.72), 0, Math.PI * 2);
+          ctx.fill();
           if (ap?.terrainFrames["rift"]) {
             const f = ap.terrainFrames["rift"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.1, cy - px * 0.1, px * 1.2, px * 1.2);
-          } else {
-            const p = 0.8 + 0.2 * Math.sin(timeSec * 4 + y);
-            ctx.fillStyle = `rgba(235, 64, 96, ${0.35 * p})`;
-            ctx.beginPath();
-            ctx.arc(cx + px / 2, cy + px / 2, px * 0.56, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#290d16";
-            ctx.beginPath();
-            ctx.arc(cx + px / 2, cy + px / 2, px * 0.34, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.25, cy - px * 0.25, px * 1.5, px * 1.5);
           }
         }
       }
     }
 
-    // Draw central Colony Drop-Core (2x2 footprint)
+    // Central Colony Drop-Core (2x2 hero landmark)
     if (map.coreCells.length > 0) {
       let minX = Infinity;
       let minY = Infinity;
@@ -313,12 +547,21 @@ export class FrontierRenderer {
         if (c.x < minX) minX = c.x;
         if (c.y < minY) minY = c.y;
       }
+      const cx = (minX + 1) * px;
+      const cy = (minY + 1) * px;
+      const pulse = 0.72 + 0.28 * Math.sin(timeSec * 3.0);
+      const glow = ctx.createRadialGradient(cx, cy, px * 0.2, cx, cy, px * 1.45);
+      glow.addColorStop(0, `rgba(56, 224, 255, ${0.38 * pulse})`);
+      glow.addColorStop(1, "rgba(56, 224, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, px * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
       if (ap?.terrainFrames["core"]) {
         const f = ap.terrainFrames["core"];
-        ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, minX * px, minY * px, px * 2, px * 2);
+        ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, minX * px - px * 0.16, minY * px - px * 0.2, px * 2.32, px * 2.32);
       } else {
-        const cx = (minX + 1) * px;
-        const cy = (minY + 1) * px;
         ctx.fillStyle = "#1a2b3c";
         ctx.beginPath();
         ctx.arc(cx, cy, px * 0.92, 0, Math.PI * 2);
@@ -326,10 +569,6 @@ export class FrontierRenderer {
         ctx.strokeStyle = "#38e0ff";
         ctx.lineWidth = Math.max(2, px * 0.08);
         ctx.stroke();
-        ctx.fillStyle = "#38e0ff";
-        ctx.beginPath();
-        ctx.arc(cx, cy, px * (0.36 + 0.05 * Math.sin(timeSec * 3.5)), 0, Math.PI * 2);
-        ctx.fill();
       }
     }
   }
@@ -342,7 +581,7 @@ export class FrontierRenderer {
     power: ReturnType<FrontierSimEngine["getPowerTelemetry"]>,
     timeSec: number
   ): void {
-    const scale = 32; // offscreen pixels per cell
+    const scale = 32;
     const ow = mapW * scale;
     const oh = mapH * scale;
     if (this.fogCanvas.width !== ow || this.fogCanvas.height !== oh) {
@@ -352,10 +591,10 @@ export class FrontierRenderer {
       this.powerMaskCanvas.height = oh;
     }
 
-    // 1. Darkened frontier fog punched cleanly by unioned power circles
+    // Subtle darkened frontier fog outside connected Power Grid (kept light so painted basin shines!)
     const fCtx = this.fogCtx;
     fCtx.clearRect(0, 0, ow, oh);
-    fCtx.fillStyle = "rgba(7, 13, 21, 0.42)";
+    fCtx.fillStyle = "rgba(8, 12, 20, 0.30)";
     fCtx.fillRect(0, 0, ow, oh);
     fCtx.globalCompositeOperation = "destination-out";
     fCtx.fillStyle = "#000";
@@ -367,10 +606,10 @@ export class FrontierRenderer {
     fCtx.globalCompositeOperation = "source-over";
     ctx.drawImage(this.fogCanvas, 0, 0, mapW * px, mapH * px);
 
-    // 2. Unioned cyan outer perimeter glow (stroke all, then carve interior)
+    // Unioned glowing cyan outer perimeter ring
     const pCtx = this.powerMaskCtx;
     pCtx.clearRect(0, 0, ow, oh);
-    const pulse = 0.72 + 0.16 * Math.sin(timeSec * 2.5);
+    const pulse = 0.72 + 0.2 * Math.sin(timeSec * 2.8);
     pCtx.fillStyle = `rgba(56, 224, 255, ${pulse})`;
     for (const src of power.sources) {
       pCtx.beginPath();
@@ -387,12 +626,12 @@ export class FrontierRenderer {
     pCtx.globalCompositeOperation = "source-over";
     ctx.drawImage(this.powerMaskCanvas, 0, 0, mapW * px, mapH * px);
 
-    // 3. Connected relay conduit lines
+    // Energy conduit arcs connecting Core -> Pylons
     ctx.save();
-    ctx.strokeStyle = "rgba(56, 224, 255, 0.34)";
+    ctx.strokeStyle = "rgba(56, 224, 255, 0.42)";
     ctx.lineWidth = Math.max(1.5, px * 0.05);
     ctx.setLineDash([px * 0.22, px * 0.14]);
-    ctx.lineDashOffset = -timeSec * px * 0.6;
+    ctx.lineDashOffset = -timeSec * px * 0.75;
     for (const [src, dst] of power.links) {
       ctx.beginPath();
       ctx.moveTo(src.x * px, src.y * px);
@@ -427,11 +666,11 @@ export class FrontierRenderer {
         else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = awake
-        ? "rgba(255, 112, 82, 0.55)"
-        : "rgba(255, 178, 120, 0.18)";
-      ctx.lineWidth = awake ? Math.max(2, px * 0.1) : Math.max(1, px * 0.05);
-      ctx.setLineDash([px * 0.28, px * 0.22]);
-      ctx.lineDashOffset = awake ? -timeSec * px * 1.4 : -timeSec * px * 0.35;
+        ? "rgba(255, 98, 68, 0.65)"
+        : "rgba(255, 198, 140, 0.22)";
+      ctx.lineWidth = awake ? Math.max(2.5, px * 0.11) : Math.max(1, px * 0.045);
+      ctx.setLineDash([px * 0.26, px * 0.2]);
+      ctx.lineDashOffset = awake ? -timeSec * px * 1.65 : -timeSec * px * 0.35;
       ctx.stroke();
     }
     ctx.restore();
@@ -470,35 +709,41 @@ export class FrontierRenderer {
           key === "cryo_grav_emitter+vanguard_drop_pod";
         if (isValid) {
           ctx.strokeStyle = "#ffd166";
-          ctx.lineWidth = Math.max(2, px * 0.08);
+          ctx.lineWidth = Math.max(2.5, px * 0.08);
           ctx.beginPath();
-          ctx.arc(cx, cy, px * 0.56 + Math.sin(timeSec * 8) * 2, 0, Math.PI * 2);
+          ctx.arc(cx, cy, px * 0.58 + Math.sin(timeSec * 8) * 2.5, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
 
       // Aegis shield dome
       if (def?.shieldDomeRadius && s.powered) {
-        ctx.fillStyle = "rgba(94, 226, 255, 0.08)";
-        ctx.strokeStyle = "rgba(94, 226, 255, 0.38)";
-        ctx.lineWidth = 1.5;
+        const dome = ctx.createRadialGradient(cx, cy, px * 0.2, cx, cy, def.shieldDomeRadius * px);
+        dome.addColorStop(0, "rgba(94, 226, 255, 0.03)");
+        dome.addColorStop(0.85, "rgba(94, 226, 255, 0.14)");
+        dome.addColorStop(1, "rgba(94, 226, 255, 0.42)");
+        ctx.fillStyle = dome;
         ctx.beginPath();
         ctx.arc(cx, cy, def.shieldDomeRadius * px, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
       }
 
       // Ground drop shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.46)";
       ctx.beginPath();
-      ctx.ellipse(cx, cy + px * 0.14, px * 0.36, px * 0.25, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy + px * 0.18, px * 0.44, px * 0.28, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Base sprite or geometric greybox
+      // Base sprite (symmetrical Nano Banana 3 pedestal)
       const baseFrame = ap?.baseFrames[s.structureId];
       if (ap && baseFrame) {
-        const size = px * 0.78;
-        ctx.drawImage(ap.bases, baseFrame.x, baseFrame.y, baseFrame.w, baseFrame.h, cx - size / 2, cy - size / 2, size, size);
+        const [, , wFrac, hFrac] = baseFrame.pivot;
+        const dw = px * wFrac * 1.08;
+        const dh = px * hFrac * 1.08;
+        ctx.save();
+        if (!s.powered) ctx.globalAlpha = 0.65;
+        ctx.drawImage(ap.bases, baseFrame.x, baseFrame.y, baseFrame.w, baseFrame.h, cx - dw / 2, cy - dh / 2 - px * 0.04, dw, dh);
+        ctx.restore();
       } else {
         ctx.fillStyle = s.powered ? "#1d2a38" : "#3a251d";
         ctx.strokeStyle = isSelected ? "#ffffff" : s.powered ? color : "#ff9b42";
@@ -509,21 +754,32 @@ export class FrontierRenderer {
         ctx.stroke();
       }
 
-      // Code-rotated turret barrel with recoil kick
-      const recoil = this.recoilMap.get(s.entityId) ?? 0;
-      if (recoil > 0) {
-        this.recoilMap.set(s.entityId, Math.max(0, recoil - 0.12));
+      // Subtle glowing aura on Relay Pylon / Tesla Substation / Cryo-Grav
+      if (s.powered && (s.structureId === "relay_pylon" || s.structureId === "tesla_substation" || s.structureId === "cryo_grav_emitter")) {
+        const glowR = px * (s.structureId === "tesla_substation" ? 0.68 : 0.48);
+        const aura = ctx.createRadialGradient(cx, cy - px * 0.14, 0, cx, cy - px * 0.14, glowR);
+        aura.addColorStop(0, s.structureId === "cryo_grav_emitter" ? "rgba(105, 232, 210, 0.32)" : "rgba(56, 224, 255, 0.36)");
+        aura.addColorStop(1, "rgba(56, 224, 255, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy - px * 0.14, glowR, 0, Math.PI * 2);
+        ctx.fill();
       }
+
+      // Smoothly tracking code-rotated barrel with recoil spring & muzzle flash
+      const recoil = this.recoilMap.get(s.entityId) ?? 0;
+      const mFlash = this.muzzleFlashMap.get(s.entityId) ?? 0;
       const angle = this.aimAngles.get(s.entityId) ?? 0;
       const barrelFrame = ap?.barrelFrames[s.structureId];
       if (ap && barrelFrame) {
         const [pivX, pivY, wFrac, hFrac] = barrelFrame.pivot;
-        const drawW = px * wFrac;
-        const drawH = px * hFrac;
+        const drawW = px * wFrac * 1.04;
+        const drawH = px * hFrac * 1.04;
         ctx.save();
-        ctx.translate(cx, cy);
+        ctx.translate(cx, cy - px * 0.12);
         ctx.rotate(angle);
-        ctx.translate(-recoil * px * 0.08, 0);
+        ctx.translate(-recoil * px * 0.12, 0);
+        if (!s.powered) ctx.globalAlpha = 0.68;
         ctx.drawImage(
           ap.barrels,
           barrelFrame.x,
@@ -535,19 +791,18 @@ export class FrontierRenderer {
           drawW,
           drawH
         );
+        if (mFlash > 0.1) {
+          const tip = drawW * (1 - pivX) + px * 0.06;
+          const fg = ctx.createRadialGradient(tip, 0, 0, tip, 0, px * 0.32 * mFlash);
+          fg.addColorStop(0, "rgba(255, 255, 230, 0.95)");
+          fg.addColorStop(0.45, "rgba(255, 198, 72, 0.8)");
+          fg.addColorStop(1, "rgba(255, 120, 40, 0)");
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(tip, 0, px * 0.32 * mFlash, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
-      } else if (def?.isCombat && !def.squadCount) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(angle);
-        ctx.fillStyle = color;
-        ctx.fillRect(-recoil * px * 0.06, -px * 0.09, px * 0.36, px * 0.18);
-        ctx.restore();
-      } else {
-        ctx.fillStyle = s.powered ? color : "#ff9b42";
-        ctx.beginPath();
-        ctx.arc(cx, cy, px * 0.14, 0, Math.PI * 2);
-        ctx.fill();
       }
 
       // Brownout flicker badge
@@ -555,31 +810,40 @@ export class FrontierRenderer {
         const flick = Math.sin(timeSec * 14 + s.entityId) > 0;
         ctx.fillStyle = flick ? "#ff5666" : "#ffb443";
         ctx.beginPath();
-        ctx.arc(cx + px * 0.28, cy - px * 0.28, px * 0.1, 0, Math.PI * 2);
+        ctx.arc(cx + px * 0.32, cy - px * 0.32, px * 0.1, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Fusion merge progress ring
+      // Fusion merge progress ring + orbiting golden Weld-Drone
       if (s.fusingIntoId && s.fusionCompleteTick !== null) {
         const pct = Math.max(0, Math.min(1, 1 - (s.fusionCompleteTick - snap.tick) / 60));
         ctx.strokeStyle = "#ffd166";
-        ctx.lineWidth = Math.max(2.5, px * 0.08);
+        ctx.lineWidth = Math.max(3, px * 0.08);
         ctx.beginPath();
-        ctx.arc(cx, cy, px * 0.45, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+        ctx.arc(cx, cy, px * 0.48, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
         ctx.stroke();
+
+        const droneAng = timeSec * 9.5;
+        const dx = cx + Math.cos(droneAng) * px * 0.46;
+        const dy = cy + Math.sin(droneAng) * px * 0.46;
+        ctx.fillStyle = "#ffe082";
+        ctx.beginPath();
+        ctx.arc(dx, dy, px * 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        if (Math.sin(timeSec * 25) > 0) {
+          this.spawnParticle(dx / px, dy / px, this.fxRng.range(-1.5, 1.5), this.fxRng.range(-1.5, 1.5), 0.05, "#fff4c0", 0.2);
+        }
       }
 
-      // HP bar if damaged
       if (s.hp < s.maxHp) {
-        this.drawHpBar(ctx, cx, cy - px * 0.46, px * 0.7, s.hp / s.maxHp, "#38e0ff");
+        this.drawHpBar(ctx, cx, cy - px * 0.52, px * 0.72, s.hp / s.maxHp, "#38e0ff");
       }
 
-      // Selection highlight ring
       if (isSelected) {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, px * 0.48, 0, Math.PI * 2);
+        ctx.arc(cx, cy, px * 0.52, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
@@ -599,26 +863,41 @@ export class FrontierRenderer {
       const pDef = parent ? defs.get(parent.structureId) : undefined;
       const sx = u.x * px;
       const sy = u.y * px;
+      const prevX = this.lastUnitX.get(u.id) ?? u.x;
+      const facingLeft = u.x < prevX - 0.001;
+      if (Math.abs(u.x - prevX) > 0.001) this.lastUnitX.set(u.id, u.x);
+
       const unitKey =
         pDef?.id === "goliath_siege_mech"
           ? "goliath"
           : pDef?.id === "aegis_shield_bunker"
             ? "warden"
             : "trooper";
+      const size = unitKey === "goliath" ? px * 1.0 : px * 0.62;
+
+      // Ground contact shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + size * 0.34, size * 0.32, size * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       const strip = ap?.unitFrames[unitKey];
       if (ap && strip && strip.frames.length > 0) {
-        const frameIdx = Math.floor(timeSec * 6 + u.id) % strip.frameCount;
+        const frameIdx = Math.floor(timeSec * 7 + u.id) % strip.frameCount;
         const f = strip.frames[frameIdx] ?? strip.frames[0]!;
-        const size = unitKey === "goliath" ? px * 0.7 : px * 0.42;
-        ctx.drawImage(ap.units, f.x, f.y, f.w, f.h, sx - size / 2, sy - size / 2, size, size);
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (facingLeft) ctx.scale(-1, 1);
+        ctx.drawImage(ap.units, f.x, f.y, f.w, f.h, -size / 2, -size / 2, size, size);
+        ctx.restore();
       } else {
         ctx.fillStyle = unitKey === "goliath" ? "#f2c94c" : unitKey === "warden" ? "#5ee2ff" : "#78df8f";
         ctx.beginPath();
-        ctx.arc(sx, sy, unitKey === "goliath" ? px * 0.24 : px * 0.13, 0, Math.PI * 2);
+        ctx.arc(sx, sy, size * 0.35, 0, Math.PI * 2);
         ctx.fill();
       }
       if (u.hp < u.maxHp) {
-        this.drawHpBar(ctx, sx, sy - px * 0.26, px * 0.36, u.hp / u.maxHp, "#78df8f");
+        this.drawHpBar(ctx, sx, sy - size * 0.52, size * 0.62, u.hp / u.maxHp, "#78df8f");
       }
     }
   }
@@ -643,35 +922,47 @@ export class FrontierRenderer {
 
       const prevTracked = this.lastEnemyX.get(e.entityId) ?? wx;
       const facingLeft = wx < prevTracked - 0.001;
-      if (Math.abs(wx - prevTracked) > 0.001) {
-        this.lastEnemyX.set(e.entityId, wx);
-      }
+      if (Math.abs(wx - prevTracked) > 0.001) this.lastEnemyX.set(e.entityId, wx);
+
+      const isBoss = e.enemyId === "hive_matriarch";
+      const isFlyer = e.domain === "AIR";
+      const size = isBoss
+        ? px * 1.48
+        : e.enemyId === "carapace_crusher"
+          ? px * 1.0
+          : e.enemyId === "sand_stalker"
+            ? px * 0.88
+            : px * 0.78;
+
+      // Ground contact shadow (offset lower for airborne Shrike Mantas!)
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + (isFlyer ? size * 0.58 : size * 0.30), size * 0.32, size * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const flash = this.hitFlashMap.get(e.entityId) ?? 0;
 
       ctx.save();
-      if (!e.revealed) {
-        ctx.globalAlpha = 0.38;
-      }
+      if (!e.revealed) ctx.globalAlpha = 0.35;
 
       const strip = ap?.unitFrames[e.enemyId];
-      const isBoss = e.enemyId === "hive_matriarch";
-      const size = isBoss ? px * 1.15 : e.enemyId === "carapace_crusher" ? px * 0.72 : px * 0.56;
-
       if (ap && strip && strip.frames.length > 0) {
-        const frameIdx = Math.floor(timeSec * 8 + e.entityId) % strip.frameCount;
+        const animFps = isFlyer ? 9 : e.enemyId === "skitterling" ? 11 : 7;
+        const frameIdx = Math.floor(timeSec * animFps + e.entityId) % strip.frameCount;
         const f = strip.frames[frameIdx] ?? strip.frames[0]!;
-        ctx.translate(sx, sy);
+        ctx.translate(sx, sy - (isFlyer ? px * 0.18 : 0));
         if (facingLeft) ctx.scale(-1, 1);
         ctx.drawImage(ap.units, f.x, f.y, f.w, f.h, -size / 2, -size / 2, size, size);
+        if (flash > 0.15) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = flash * 0.55;
+          ctx.drawImage(ap.units, f.x, f.y, f.w, f.h, -size / 2, -size / 2, size, size);
+        }
       } else {
         ctx.fillStyle = ENEMY_COLORS[e.enemyId] ?? "#e55b52";
         ctx.beginPath();
-        ctx.arc(sx, sy, size * 0.42, 0, Math.PI * 2);
+        ctx.arc(sx, sy, size * 0.4, 0, Math.PI * 2);
         ctx.fill();
-        if (e.domain === "AIR") {
-          ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
       }
       ctx.restore();
 
@@ -679,8 +970,8 @@ export class FrontierRenderer {
         this.drawHpBar(
           ctx,
           sx,
-          sy - size * 0.56,
-          isBoss ? px * 1.0 : px * 0.52,
+          sy - size * 0.52 - (isFlyer ? px * 0.16 : 0),
+          isBoss ? px * 1.1 : px * 0.58,
           e.hp / e.maxHp,
           e.slowFactor > 0 ? "#69e8d2" : "#ff5666"
         );
@@ -691,66 +982,135 @@ export class FrontierRenderer {
   private drawFx(
     ctx: CanvasRenderingContext2D,
     fxList: ReadonlyArray<RenderFxItem>,
-    px: number
+    px: number,
+    timeSec: number
   ): void {
     for (const fx of fxList) {
-      const t = 1 - fx.age / fx.duration;
+      const progress = Math.max(0, Math.min(1, fx.age / fx.duration));
+      const t = 1 - progress;
       if (t <= 0) continue;
 
       ctx.save();
       if (fx.kind === "SHOT") {
-        ctx.strokeStyle = `rgba(255, 232, 130, ${t})`;
-        ctx.lineWidth = 2;
+        // Animated high-velocity tracer bolt traveling along the shot line
+        const bx = fx.fromX + (fx.toX - fx.fromX) * progress;
+        const by = fx.fromY + (fx.toY - fx.fromY) * progress;
+        const tx = fx.fromX + (fx.toX - fx.fromX) * Math.max(0, progress - 0.35);
+        const ty = fx.fromY + (fx.toY - fx.fromY) * Math.max(0, progress - 0.35);
+        ctx.strokeStyle = `rgba(255, 224, 110, ${t})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(tx * px, ty * px);
+        ctx.lineTo(bx * px, by * px);
+        ctx.stroke();
+        ctx.fillStyle = "#fff8d6";
+        ctx.beginPath();
+        ctx.arc(bx * px, by * px, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fx.kind === "BEAM") {
+        // Layered Prism Rail-Spire thermal beam (violet halo + white-hot core)
+        ctx.strokeStyle = `rgba(182, 118, 255, ${t * 0.85})`;
+        ctx.lineWidth = 9 * t + 2;
         ctx.beginPath();
         ctx.moveTo(fx.fromX * px, fx.fromY * px);
         ctx.lineTo(fx.toX * px, fx.toY * px);
         ctx.stroke();
-      } else if (fx.kind === "BEAM") {
-        ctx.strokeStyle = `rgba(194, 146, 255, ${t})`;
-        ctx.lineWidth = 4 * t + 1;
+        ctx.strokeStyle = `rgba(255, 245, 255, ${t})`;
+        ctx.lineWidth = 3 * t + 0.5;
         ctx.beginPath();
         ctx.moveTo(fx.fromX * px, fx.fromY * px);
         ctx.lineTo(fx.toX * px, fx.toY * px);
         ctx.stroke();
       } else if (fx.kind === "TESLA" || fx.kind === "ARC") {
-        ctx.strokeStyle = `rgba(99, 240, 255, ${t})`;
-        ctx.lineWidth = 2.5;
+        // Jagged 4-segment electric lightning bolt
+        const segs = 4;
+        ctx.strokeStyle = `rgba(88, 240, 255, ${t})`;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(fx.fromX * px, fx.fromY * px);
-        ctx.lineTo(
-          ((fx.fromX + fx.toX) / 2) * px + (Math.sin(fx.age * 40) * 6),
-          ((fx.fromY + fx.toY) / 2) * px
-        );
+        for (let i = 1; i < segs; i++) {
+          const u = i / segs;
+          const jx = Math.sin(timeSec * 55 + i * 7 + fx.fromX) * 9;
+          const jy = Math.cos(timeSec * 49 + i * 11 + fx.fromY) * 9;
+          ctx.lineTo(
+            (fx.fromX + (fx.toX - fx.fromX) * u) * px + jx,
+            (fx.fromY + (fx.toY - fx.fromY) * u) * px + jy
+          );
+        }
         ctx.lineTo(fx.toX * px, fx.toY * px);
         ctx.stroke();
-      } else if (fx.kind === "SPLASH" || fx.kind === "FUSION") {
-        const r = fx.radius * px * (0.4 + 0.6 * (1 - t));
-        ctx.strokeStyle =
-          fx.kind === "FUSION"
-            ? `rgba(255, 209, 102, ${t})`
-            : `rgba(255, 148, 66, ${t})`;
-        ctx.fillStyle =
-          fx.kind === "FUSION"
-            ? `rgba(255, 209, 102, ${t * 0.25})`
-            : `rgba(255, 110, 48, ${t * 0.2})`;
-        ctx.lineWidth = 2.5;
+      } else if (fx.kind === "SPLASH") {
+        // First 45%: arcing shell flight; remaining 55%: shockwave crater burst
+        if (progress < 0.45) {
+          const u = progress / 0.45;
+          const sx = fx.fromX + (fx.toX - fx.fromX) * u;
+          const sy = fx.fromY + (fx.toY - fx.fromY) * u;
+          const arcLift = Math.sin(u * Math.PI) * 1.15;
+          ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+          ctx.beginPath();
+          ctx.arc(sx * px, sy * px, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffae4d";
+          ctx.beginPath();
+          ctx.arc(sx * px, (sy - arcLift) * px, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const u = (progress - 0.45) / 0.55;
+          const r = fx.radius * px * (0.28 + 0.72 * u);
+          ctx.fillStyle = `rgba(255, 130, 48, ${(1 - u) * 0.35})`;
+          ctx.strokeStyle = `rgba(255, 224, 132, ${1 - u})`;
+          ctx.lineWidth = 3 * (1 - u) + 1;
+          ctx.beginPath();
+          ctx.arc(fx.toX * px, fx.toY * px, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (fx.kind === "FUSION") {
+        const r = fx.radius * px * (0.3 + 0.7 * progress);
+        ctx.strokeStyle = `rgba(255, 209, 102, ${t})`;
+        ctx.fillStyle = `rgba(255, 209, 102, ${t * 0.25})`;
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.arc(fx.toX * px, fx.toY * px, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else if (fx.kind === "CRYO" || fx.kind === "EMP") {
-        const r = fx.radius * px * (1 - t * 0.6);
+        const r = fx.radius * px * (0.25 + 0.75 * progress);
         ctx.strokeStyle =
           fx.kind === "EMP"
-            ? `rgba(255, 86, 102, ${t * 0.85})`
-            : `rgba(105, 232, 210, ${t * 0.5})`;
-        ctx.lineWidth = 2;
+            ? `rgba(255, 72, 102, ${t * 0.9})`
+            : `rgba(105, 232, 210, ${t * 0.7})`;
+        ctx.lineWidth = fx.kind === "EMP" ? 4 * t + 1 : 2.5 * t + 1;
         ctx.beginPath();
         ctx.arc(fx.fromX * px, fx.fromY * px, r, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
     }
+  }
+
+  private drawParticlesAndText(ctx: CanvasRenderingContext2D, px: number): void {
+    for (const p of this.particles) {
+      const a = Math.max(0, 1 - p.age / p.duration);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x * px, p.y * px, Math.max(1.2, p.size * px), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = "center";
+    ctx.font = `800 ${Math.max(10, Math.round(px * 0.28))}px Inter, system-ui, sans-serif`;
+    for (const ft of this.floatingTexts) {
+      const a = Math.max(0, 1 - ft.age / ft.duration);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "rgba(0,0,0,0.65)";
+      ctx.fillText(ft.text, ft.x * px + 1, ft.y * px + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x * px, ft.y * px);
+    }
+    ctx.globalAlpha = 1;
   }
 
   private drawInteractionOverlays(
@@ -762,7 +1122,6 @@ export class FrontierRenderer {
     interaction: InteractionState,
     timeSec: number
   ): void {
-    // Selected structure range ring
     if (interaction.selectedEntityId !== null) {
       const sel = snap.structures.find((s) => s.entityId === interaction.selectedEntityId);
       const def = sel ? defs.get(sel.structureId) : undefined;
@@ -772,7 +1131,7 @@ export class FrontierRenderer {
         const ringR = (def.range ?? def.powerRadius ?? 0) * px;
         if (ringR > 0) {
           ctx.fillStyle = "rgba(56, 224, 255, 0.08)";
-          ctx.strokeStyle = "rgba(56, 224, 255, 0.6)";
+          ctx.strokeStyle = "rgba(56, 224, 255, 0.65)";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
@@ -782,7 +1141,6 @@ export class FrontierRenderer {
       }
     }
 
-    // Drag-to-Fuse connector line
     if (interaction.dragFuseSourceId !== null && interaction.dragPointerWorld) {
       const src = snap.structures.find((s) => s.entityId === interaction.dragFuseSourceId);
       if (src) {
@@ -798,7 +1156,6 @@ export class FrontierRenderer {
       }
     }
 
-    // Placement ghost preview
     if (interaction.selectedBuildId && interaction.hoverCell) {
       const def = defs.get(interaction.selectedBuildId);
       if (!def) return;
@@ -808,10 +1165,7 @@ export class FrontierRenderer {
       const terrain = getTerrain(map, x, y);
       const occupied = snap.structures.some((s) => s.cellX === x && s.cellY === y);
       const valid =
-        x >= 0 &&
-        x < map.width &&
-        y >= 0 &&
-        y < map.height &&
+        x >= 0 && x < map.width && y >= 0 && y < map.height &&
         canStructureSitOnTerrain(def, terrain) &&
         !occupied &&
         power.poweredCells[y]?.[x] === true &&
@@ -822,7 +1176,7 @@ export class FrontierRenderer {
       const r = (def.powerRadius ?? def.range ?? 0) * px;
       if (r > 0) {
         ctx.fillStyle = valid ? "rgba(60, 229, 155, 0.1)" : "rgba(255, 86, 102, 0.1)";
-        ctx.strokeStyle = valid ? "rgba(60, 229, 155, 0.65)" : "rgba(255, 86, 102, 0.65)";
+        ctx.strokeStyle = valid ? "rgba(60, 229, 155, 0.7)" : "rgba(255, 86, 102, 0.7)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);

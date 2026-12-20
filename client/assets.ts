@@ -9,6 +9,7 @@ interface GameManifest {
 interface AssetPackJson {
   schemaVersion: string;
   atlases: {
+    basin?: string;
     terrain: string;
     bases: string;
     barrels: string;
@@ -44,7 +45,8 @@ export async function loadAssetPack(): Promise<LoadedAssetPack | null> {
       return hash ? `./assets/${filename}?v=${hash.slice(0, 16)}` : `./assets/${filename}`;
     };
 
-    const [terrain, bases, barrels, units] = await Promise.all([
+    const [basin, terrain, bases, barrels, units] = await Promise.all([
+      pack.atlases.basin ? fetchBitmap(urlFor(pack.atlases.basin)) : Promise.resolve(null),
       fetchBitmap(urlFor(pack.atlases.terrain)),
       fetchBitmap(urlFor(pack.atlases.bases)),
       fetchBitmap(urlFor(pack.atlases.barrels)),
@@ -52,6 +54,7 @@ export async function loadAssetPack(): Promise<LoadedAssetPack | null> {
     ]);
 
     return {
+      basin,
       terrain,
       bases,
       barrels,
