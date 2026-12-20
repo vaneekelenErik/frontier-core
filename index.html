@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101824" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>FRONTIER CORE — Planetary Colony TD</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23101824'/><circle cx='16' cy='16' r='9' fill='none' stroke='%2338e0ff' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%2338e0ff'/></svg>" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./client/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="Frontier Core battlefield"></canvas>
+
+      <!-- Compact Top HUD Bar -->
+      <header id="top-bar" class="hud-bar">
+        <div class="hud-group hud-stats">
+          <div class="brand-chip">FRONTIER<span>CORE</span></div>
+          <div class="stat-pill" title="Wave">
+            <span class="stat-label">WAVE</span>
+            <strong id="hud-wave">1/12</strong>
+          </div>
+          <div class="stat-pill stat-credits" title="Mineral Credits">
+            <span class="stat-label">CR</span>
+            <strong id="hud-credits">300</strong>
+          </div>
+          <div class="stat-pill stat-lives" title="Colony Core Integrity">
+            <span class="stat-label">CORE</span>
+            <strong id="hud-lives">20</strong>
+          </div>
+          <div class="stat-pill stat-grid" title="Powered / Brownout Structures">
+            <span class="stat-label">GRID</span>
+            <strong id="hud-grid">0/0</strong>
+          </div>
+        </div>
+
+        <div class="hud-group hud-controls">
+          <button id="btn-speed-1" class="hud-btn speed-btn active" data-speed="1">1x</button>
+          <button id="btn-speed-2" class="hud-btn speed-btn" data-speed="2">2x</button>
+          <button id="btn-speed-3" class="hud-btn speed-btn" data-speed="3">3x</button>
+          <button id="btn-pause" class="hud-btn" title="Pause (Space)">II</button>
+          <button id="btn-mute" class="hud-btn" title="Toggle Audio">SFX</button>
+          <button id="btn-thumper" class="hud-btn btn-accent-amber hidden" title="Trigger Next Rift Early (+20% CR)">
+            THUMPER +20%
+          </button>
+          <button id="btn-start-wave" class="hud-btn btn-primary">LAUNCH W1</button>
+        </div>
+      </header>
+
+      <!-- Toast Notification Banner -->
+      <div id="toast-bar" class="hidden" role="status" aria-live="polite"></div>
+
+      <!-- Dismissible JIT Onboarding Callout -->
+      <aside id="jit-callout" class="jit-card hidden">
+        <div class="jit-title">COMMAND BRIEF</div>
+        <p id="jit-text">
+          Expand cyan <strong>Relay Pylons</strong> toward canyon rims, place turrets inside the glowing ring, and <strong>drag one turret onto another</strong> to fuse Tier-2 war-machines.
+        </p>
+        <div class="jit-actions">
+          <button id="jit-dismiss" class="hud-btn btn-primary">GOT IT</button>
+        </div>
+      </aside>
+
+      <!-- Zero-Scroll Structure Inspector -->
+      <aside id="inspector" class="inspector-card hidden" aria-label="Selected structure">
+        <div class="insp-header">
+          <div>
+            <div id="insp-name" class="insp-title">Pulse Turret</div>
+            <div id="insp-sub" class="insp-sub">Tier 1 · ONLINE</div>
+          </div>
+          <div class="insp-header-btns">
+            <button id="insp-info-btn" class="icon-btn" title="Detailed stats">(i)</button>
+            <button id="insp-close-btn" class="icon-btn" title="Close">&times;</button>
+          </div>
+        </div>
+        <div class="insp-stats">
+          <div><span>HP</span><strong id="insp-hp">100/100</strong></div>
+          <div><span>DMG</span><strong id="insp-dmg">4</strong></div>
+          <div><span>ROF</span><strong id="insp-rof">1.95</strong></div>
+          <div><span>RNG</span><strong id="insp-rng">4.2</strong></div>
+        </div>
+        <div id="insp-info-panel" class="insp-info hidden"></div>
+        <div class="insp-actions">
+          <button id="insp-priority" class="hud-btn">PRIO: FIRST</button>
+          <button id="insp-rally" class="hud-btn hidden">RALLY</button>
+          <button id="insp-sell" class="hud-btn btn-danger">SELL</button>
+        </div>
+      </aside>
+
+      <!-- Bottom Build Dock (1-6 hotkeys) -->
+      <nav id="build-dock" aria-label="Build structures"></nav>
+
+      <!-- Tech Perk Draft Modal (Waves 3, 6, 9) -->
+      <div id="draft-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-kicker">ORBITAL DROP-TECH</div>
+          <h2 class="modal-title">SELECT 1 OF 3 PERKS</h2>
+          <div id="draft-options" class="draft-grid"></div>
+        </div>
+      </div>
+
+      <!-- Victory / Defeat Modal -->
+      <div id="end-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div id="end-kicker" class="modal-kicker">SECTOR STATUS</div>
+          <h2 id="end-title" class="modal-title">VICTORY</h2>
+          <p id="end-summary" class="modal-desc"></p>
+          <div id="end-stars" class="end-stars"></div>
+          <button id="btn-restart" class="hud-btn btn-primary modal-cta">REDEPLOY</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./client/main.ts"></script>
+  </body>
+</html>

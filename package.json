@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.sim.json --noEmit",
     "test": "vitest run",
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "qa:e2e": "tsx scripts/qa-client.ts"
   },
   "dependencies": {
     "ajv": "^8.17.1",

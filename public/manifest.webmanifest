@@ -1,0 +1,11 @@
+{
+  "name": "FRONTIER CORE",
+  "short_name": "FrontierCore",
+  "description": "Planetary Colony Tower Defense with RTS Power-Grid expansion and Drag-to-Fuse evolutions.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0e1319",
+  "theme_color": "#101824",
+  "icons": []
+}
