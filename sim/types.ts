@@ -246,6 +246,7 @@ export type Command =
     }
   | { tick: number; type: "TRIGGER_RIFT_EARLY"; riftId: string }
   | { tick: number; type: "PICK_TECH_PERK"; perkId: string }
+  | { tick: number; type: "CAST_OVERDRIVE" }
   | { tick: number; type: "START_WAVE" };
 
 export type SimEvent =
@@ -358,6 +359,12 @@ export type SimEvent =
   | {
       tick: number;
       seq: number;
+      type: "OVERDRIVE_ACTIVATED";
+      durationSec: number;
+    }
+  | {
+      tick: number;
+      seq: number;
       type: "MATCH_ENDED";
       outcome: "VICTORY" | "DEFEAT";
       starsEarned: 0 | 1 | 2 | 3;
@@ -418,6 +425,9 @@ export interface SimSnapshot {
   rifts: RiftSnapshot[];
   activePerks: string[];
   pendingDraftOptions: string[];
+  overdriveCharge: number;
+  overdriveActiveTicks: number;
+  blizzardActive: boolean;
 }
 
 export interface RunSave {

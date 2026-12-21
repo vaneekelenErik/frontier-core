@@ -185,6 +185,9 @@ export class FrontierSimEngine {
   private economy: EconomyAudit;
   private totalLeaks = 0;
   private arcLightningTimer = 0;
+  private overdriveCharge = 0;
+  private overdriveActiveTicks = 0;
+  private blizzardActive = false;
 
   constructor(content: ContentPack, options: EngineOptions = {}) {
     this.content = content;
@@ -370,7 +373,10 @@ export class FrontierSimEngine {
       enemies,
       rifts,
       activePerks: [...this.activePerks],
-      pendingDraftOptions: [...this.pendingDraftOptions]
+      pendingDraftOptions: [...this.pendingDraftOptions],
+      overdriveCharge: this.overdriveCharge,
+      overdriveActiveTicks: this.overdriveActiveTicks,
+      blizzardActive: this.blizzardActive
     };
   }
 
@@ -512,6 +518,22 @@ export class FrontierSimEngine {
 
     if (powerDirty) {
       this.recomputePowerGrid(emit);
+    }
+
+    // Core Overdrive passive charge & active duration countdown
+    if (this.overdriveActiveTicks > 0) {
+      this.overdriveActiveTicks -= 1;
+    } else if (this.phase === "COMBAT") {
+      this.overdriveCharge = Math.min(100, this.overdriveCharge + 1.6 * this.fixedDt);
+    }
+
+    // Sector II (cryo_moon): deterministic blizzard cycle (18s calm, 6s blizzard)
+    if (this.map.biome === "cryo_moon" && this.phase === "COMBAT") {
+      const cycleTicks = 24 * this.constants.fixedHz;
+      const blizzardStart = 18 * this.constants.fixedHz;
+      this.blizzardActive = (this.currentTick % cycleTicks) >= blizzardStart;
+    } else {
+      this.blizzardActive = false;
     }
 
     // Drain due scheduled spawns
@@ -887,7 +909,10 @@ export class FrontierSimEngine {
       // Squad unit attacks
       if (s.units.length > 0 && def.damage && def.fireRate) {
         const range = def.range ?? 2.0;
-        const rateMult = teslaBoosted.has(s.entityId) ? 1.2 : 1.0;
+        const rateMult =
+          (teslaBoosted.has(s.entityId) ? 1.2 : 1.0) *
+          (this.overdriveActiveTicks > 0 ? 1.35 : 1.0) *
+          this.getCryoThermalMultiplier(s);
         for (const u of s.units) {
           if (u.hp <= 0 || u.attackCooldown > 0) continue;
           const target = this.pickTargetFromPoint(
@@ -972,10 +997,12 @@ export class FrontierSimEngine {
       if (!target) continue;
 
       const teslaMult = teslaBoosted.has(s.entityId) ? 1.2 : 1.0;
+      const overdriveMult = this.overdriveActiveTicks > 0 ? 1.35 : 1.0;
+      const thermalMult = this.getCryoThermalMultiplier(s);
       const spinMult = def.spinUpMaxBonus
         ? 1 + Math.min(def.spinUpMaxBonus, s.spinUpStacks * 0.05)
         : 1.0;
-      s.fireCooldown = 1 / (def.fireRate * teslaMult * spinMult);
+      s.fireCooldown = 1 / (def.fireRate * teslaMult * spinMult * overdriveMult * thermalMult);
       if (def.spinUpMaxBonus) {
         s.spinUpStacks = Math.min(6, s.spinUpStacks + 1);
       }
@@ -1612,8 +1639,37 @@ export class FrontierSimEngine {
           );
           this.credits += bonus;
           this.economy.stipends += bonus;
+          this.overdriveCharge = Math.min(100, this.overdriveCharge + 25);
           this.startWaveInternal(emit);
         }
+        return;
+      }
+
+      case "CAST_OVERDRIVE": {
+        if (this.overdriveCharge < 100) return reject("COOLDOWN");
+        this.overdriveCharge = 0;
+        const durationSec = 6;
+        this.overdriveActiveTicks = durationSec * this.constants.fixedHz;
+        let clearedEmp = false;
+        for (const s of this.getSortedStructures()) {
+          if (s.empDisabledTimer > 0) {
+            s.empDisabledTimer = 0;
+            clearedEmp = true;
+          }
+        }
+        if (clearedEmp) {
+          this.recomputePowerGrid(emit);
+        }
+        this.recentEffects.push({
+          tick: this.currentTick,
+          kind: "FUSION",
+          fromX: this.coreCenter.x,
+          fromY: this.coreCenter.y,
+          toX: this.coreCenter.x,
+          toY: this.coreCenter.y,
+          radius: 16.0
+        });
+        emit({ type: "OVERDRIVE_ACTIVATED", durationSec });
         return;
       }
 
@@ -1824,6 +1880,21 @@ export class FrontierSimEngine {
     return Math.max(1, rawDamage - effectiveArmor);
   }
 
+  private getCryoThermalMultiplier(s: StructureEntity): number {
+    if (!this.blizzardActive || this.map.biome !== "cryo_moon") return 1.0;
+    const sx = s.cellX + 0.5;
+    const sy = s.cellY + 0.5;
+    if (Math.hypot(sx - this.coreCenter.x, sy - this.coreCenter.y) <= 3.8) return 1.0;
+    for (const other of this.structures.values()) {
+      if (!other.powered || other.empDisabledTimer > 0) continue;
+      if (other.structureId !== "relay_pylon" && other.structureId !== "tesla_substation") continue;
+      if (Math.hypot(sx - (other.cellX + 0.5), sy - (other.cellY + 0.5)) <= 3.8) {
+        return 1.0;
+      }
+    }
+    return 0.75;
+  }
+
   private isEnemyEligible(
     e: EnemyEntity | undefined,
     sx: number,
@@ -1833,6 +1904,14 @@ export class FrontierSimEngine {
     domains: ReadonlyArray<"GROUND" | "AIR">
   ): boolean {
     if (!e || e.hp <= 0 || !e.revealed) return false;
+    // Sector III (spore_abyss): Dark Spore-Fog cloaks enemies outside power grid unless actively revealed
+    if (this.map.biome === "spore_abyss" && e.revealTimer <= 0) {
+      const cx = Math.max(0, Math.min(this.map.width - 1, Math.floor(e.x)));
+      const cy = Math.max(0, Math.min(this.map.height - 1, Math.floor(e.y)));
+      if (this.powerGrid.poweredCells[cy]?.[cx] !== true) {
+        return false;
+      }
+    }
     const def = this.enemiesById.get(e.enemyId);
     if (!def || !domains.includes(def.domain)) return false;
     const d = Math.hypot(e.x - sx, e.y - sy);

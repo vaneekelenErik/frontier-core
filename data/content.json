@@ -1002,6 +1002,1021 @@
           ]
         }
       ]
+    },
+    {
+      "id": "shattered_cryo_moon",
+      "name": "Sector II — Shattered Cryo-Moon",
+      "biome": "cryo_moon",
+      "width": 32,
+      "height": 20,
+      "grid": [
+        "################################",
+        "###############.S.....##########",
+        "##############R.......##########",
+        "###R############R##G..##########",
+        "#.....R.T###R.........######R###",
+        "#S.......####.........####.....#",
+        "#......######...#R#R####R.....S#",
+        "####...##...R...####...##......#",
+        "####...R#..............##...####",
+        "####...........CC......##...####",
+        "####...........CC.#R......G.####",
+        "#####R....R.................####",
+        "######........###......R########",
+        "######G.......#R##R#.......#####",
+        "####R#...R####............T#####",
+        "##.......R####.........#########",
+        "##S......#####.G.R##############",
+        "##......######.......###########",
+        "##############.....S.###########",
+        "################################"
+      ],
+      "coreCells": [
+        {
+          "x": 15,
+          "y": 9
+        },
+        {
+          "x": 16,
+          "y": 9
+        },
+        {
+          "x": 15,
+          "y": 10
+        },
+        {
+          "x": 16,
+          "y": 10
+        }
+      ],
+      "rifts": [
+        {
+          "id": "cryo_west",
+          "name": "West Glacier Rift",
+          "x": 1,
+          "y": 5,
+          "wakeWave": 1
+        },
+        {
+          "id": "cryo_north",
+          "name": "North Ice-Bridge",
+          "x": 16,
+          "y": 1,
+          "wakeWave": 3
+        },
+        {
+          "id": "cryo_east",
+          "name": "East Frost Chasm",
+          "x": 30,
+          "y": 6,
+          "wakeWave": 5
+        },
+        {
+          "id": "cryo_south",
+          "name": "South Permafrost Trench",
+          "x": 19,
+          "y": 18,
+          "wakeWave": 7
+        },
+        {
+          "id": "cryo_southwest",
+          "name": "Southwest Crevasse",
+          "x": 2,
+          "y": 16,
+          "wakeWave": 9
+        }
+      ],
+      "geysers": [
+        {
+          "id": "cryo_geyser_north",
+          "x": 19,
+          "y": 3,
+          "linkedRiftId": "cryo_north",
+          "earlyWakeDeltaWaves": 1
+        },
+        {
+          "id": "cryo_geyser_east",
+          "x": 26,
+          "y": 10,
+          "linkedRiftId": "cryo_east",
+          "earlyWakeDeltaWaves": 2
+        },
+        {
+          "id": "cryo_geyser_south",
+          "x": 15,
+          "y": 16,
+          "linkedRiftId": "cryo_south",
+          "earlyWakeDeltaWaves": 2
+        },
+        {
+          "id": "cryo_geyser_sw",
+          "x": 6,
+          "y": 13,
+          "linkedRiftId": "cryo_southwest",
+          "earlyWakeDeltaWaves": 2
+        }
+      ],
+      "techPods": [
+        {
+          "id": "cryo_pod_nw",
+          "x": 8,
+          "y": 4,
+          "creditBonus": 50
+        },
+        {
+          "id": "cryo_pod_se",
+          "x": 26,
+          "y": 14,
+          "creditBonus": 50
+        }
+      ],
+      "startingCredits": 410,
+      "coreLives": 20,
+      "towerCoverageFraction": 0.65,
+      "techDraftWaves": [
+        3,
+        6,
+        9
+      ],
+      "waves": [
+        {
+          "wave": 1,
+          "stipendCredits": 270,
+          "groups": [
+            {
+              "riftId": "cryo_west",
+              "enemyId": "skitterling",
+              "count": 8,
+              "spawnIntervalSec": 0.95,
+              "startDelaySec": 0.5
+            }
+          ]
+        },
+        {
+          "wave": 2,
+          "stipendCredits": 295,
+          "groups": [
+            {
+              "riftId": "cryo_west",
+              "enemyId": "skitterling",
+              "count": 10,
+              "spawnIntervalSec": 0.8,
+              "startDelaySec": 0.4
+            }
+          ]
+        },
+        {
+          "wave": 3,
+          "stipendCredits": 410,
+          "groups": [
+            {
+              "riftId": "cryo_west",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.3,
+              "startDelaySec": 0.3
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.75,
+              "startDelaySec": 1.2
+            }
+          ]
+        },
+        {
+          "wave": 4,
+          "stipendCredits": 25,
+          "groups": [
+            {
+              "riftId": "cryo_west",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.6,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "skitterling",
+              "count": 10,
+              "spawnIntervalSec": 0.65,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "cryo_west",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1.3,
+              "startDelaySec": 1.6
+            }
+          ]
+        },
+        {
+          "wave": 5,
+          "stipendCredits": 25,
+          "groups": [
+            {
+              "riftId": "cryo_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.6,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "cryo_west",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.7,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.6,
+              "startDelaySec": 2.2
+            }
+          ]
+        },
+        {
+          "wave": 6,
+          "stipendCredits": 240,
+          "groups": [
+            {
+              "riftId": "cryo_east",
+              "enemyId": "sand_stalker",
+              "count": 3,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "cryo_west",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.65,
+              "startDelaySec": 0.8
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.6,
+              "startDelaySec": 1.6
+            }
+          ]
+        },
+        {
+          "wave": 7,
+          "stipendCredits": 690,
+          "groups": [
+            {
+              "riftId": "cryo_south",
+              "enemyId": "shrike_manta",
+              "count": 4,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "cryo_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.5,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "cryo_west",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 1.4
+            }
+          ]
+        },
+        {
+          "wave": 8,
+          "stipendCredits": 820,
+          "groups": [
+            {
+              "riftId": "cryo_west",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 0.3
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 0.8
+            },
+            {
+              "riftId": "cryo_south",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.55,
+              "startDelaySec": 1.2
+            },
+            {
+              "riftId": "cryo_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.5,
+              "startDelaySec": 1.8
+            }
+          ]
+        },
+        {
+          "wave": 9,
+          "stipendCredits": 425,
+          "groups": [
+            {
+              "riftId": "cryo_southwest",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "cryo_east",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 0.8
+            },
+            {
+              "riftId": "cryo_west",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.4,
+              "startDelaySec": 1
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 1.4
+            },
+            {
+              "riftId": "cryo_south",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.5,
+              "startDelaySec": 1.8
+            }
+          ]
+        },
+        {
+          "wave": 10,
+          "stipendCredits": 340,
+          "groups": [
+            {
+              "riftId": "cryo_west",
+              "enemyId": "skitterling",
+              "count": 7,
+              "spawnIntervalSec": 0.48,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "cryo_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.3,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.05,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "cryo_southwest",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 1.2
+            },
+            {
+              "riftId": "cryo_south",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 1.6
+            }
+          ]
+        },
+        {
+          "wave": 11,
+          "stipendCredits": 45,
+          "groups": [
+            {
+              "riftId": "cryo_north",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.1,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "cryo_south",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.2,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "cryo_west",
+              "enemyId": "sand_stalker",
+              "count": 3,
+              "spawnIntervalSec": 0.9,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "cryo_east",
+              "enemyId": "grid_leaper",
+              "count": 4,
+              "spawnIntervalSec": 0.9,
+              "startDelaySec": 1.2
+            },
+            {
+              "riftId": "cryo_southwest",
+              "enemyId": "shrike_manta",
+              "count": 4,
+              "spawnIntervalSec": 0.85,
+              "startDelaySec": 1.5
+            }
+          ]
+        },
+        {
+          "wave": 12,
+          "stipendCredits": 320,
+          "groups": [
+            {
+              "riftId": "cryo_west",
+              "enemyId": "hive_matriarch",
+              "count": 1,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "cryo_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.6,
+              "startDelaySec": 1.8
+            },
+            {
+              "riftId": "cryo_north",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 2.6
+            },
+            {
+              "riftId": "cryo_southwest",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 3.2
+            },
+            {
+              "riftId": "cryo_south",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.5,
+              "startDelaySec": 3.8
+            },
+            {
+              "riftId": "cryo_west",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.5,
+              "startDelaySec": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spore_crater_abyss",
+      "name": "Sector III — Spore-Crater Abyss",
+      "biome": "spore_abyss",
+      "width": 32,
+      "height": 20,
+      "grid": [
+        "################################",
+        "######...R..##########.......###",
+        "######.S.....########......S.###",
+        "######.......R#######........###",
+        "########RG......####R..GR#R#####",
+        "######R###......R#......########",
+        "###.......R#R#..R..........#####",
+        "###.......####..#...R##...T#####",
+        "##R...##..R###......############",
+        "#.....##..##...CC..R########R###",
+        "#S....##..##...CC.......###....#",
+        "#....R##................#R#...S#",
+        "########.....####..#R...###....#",
+        "#####....##.##R##..##....G.....#",
+        "#####.T..#......#..R#..........#",
+        "#########R..G...#..######R######",
+        "##########...###.R##############",
+        "##########.......###############",
+        "###########....S.###############",
+        "################################"
+      ],
+      "coreCells": [
+        {
+          "x": 15,
+          "y": 9
+        },
+        {
+          "x": 16,
+          "y": 9
+        },
+        {
+          "x": 15,
+          "y": 10
+        },
+        {
+          "x": 16,
+          "y": 10
+        }
+      ],
+      "rifts": [
+        {
+          "id": "abyss_west",
+          "name": "West Fungal Gully",
+          "x": 1,
+          "y": 10,
+          "wakeWave": 1
+        },
+        {
+          "id": "abyss_northeast",
+          "name": "Northeast Spore Vent",
+          "x": 27,
+          "y": 2,
+          "wakeWave": 3
+        },
+        {
+          "id": "abyss_south",
+          "name": "South Abyssal Crater",
+          "x": 15,
+          "y": 18,
+          "wakeWave": 5
+        },
+        {
+          "id": "abyss_northwest",
+          "name": "Northwest Basalt Maw",
+          "x": 7,
+          "y": 2,
+          "wakeWave": 7
+        },
+        {
+          "id": "abyss_east",
+          "name": "East Biolume Trench",
+          "x": 30,
+          "y": 11,
+          "wakeWave": 9
+        }
+      ],
+      "geysers": [
+        {
+          "id": "abyss_geyser_nw",
+          "x": 9,
+          "y": 4,
+          "linkedRiftId": "abyss_northwest",
+          "earlyWakeDeltaWaves": 2
+        },
+        {
+          "id": "abyss_geyser_ne",
+          "x": 23,
+          "y": 4,
+          "linkedRiftId": "abyss_northeast",
+          "earlyWakeDeltaWaves": 1
+        },
+        {
+          "id": "abyss_geyser_east",
+          "x": 25,
+          "y": 13,
+          "linkedRiftId": "abyss_east",
+          "earlyWakeDeltaWaves": 2
+        },
+        {
+          "id": "abyss_geyser_south",
+          "x": 12,
+          "y": 15,
+          "linkedRiftId": "abyss_south",
+          "earlyWakeDeltaWaves": 1
+        }
+      ],
+      "techPods": [
+        {
+          "id": "abyss_pod_sw",
+          "x": 6,
+          "y": 14,
+          "creditBonus": 60
+        },
+        {
+          "id": "abyss_pod_e",
+          "x": 26,
+          "y": 7,
+          "creditBonus": 60
+        }
+      ],
+      "startingCredits": 330,
+      "coreLives": 20,
+      "towerCoverageFraction": 0.65,
+      "techDraftWaves": [
+        3,
+        6,
+        9
+      ],
+      "waves": [
+        {
+          "wave": 1,
+          "stipendCredits": 245,
+          "groups": [
+            {
+              "riftId": "abyss_west",
+              "enemyId": "skitterling",
+              "count": 8,
+              "spawnIntervalSec": 0.9,
+              "startDelaySec": 0.5
+            }
+          ]
+        },
+        {
+          "wave": 2,
+          "stipendCredits": 75,
+          "groups": [
+            {
+              "riftId": "abyss_west",
+              "enemyId": "sand_stalker",
+              "count": 4,
+              "spawnIntervalSec": 1.3,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "abyss_west",
+              "enemyId": "skitterling",
+              "count": 4,
+              "spawnIntervalSec": 0.8,
+              "startDelaySec": 1.2
+            }
+          ]
+        },
+        {
+          "wave": 3,
+          "stipendCredits": 275,
+          "groups": [
+            {
+              "riftId": "abyss_west",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.72,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.4,
+              "startDelaySec": 1.2
+            }
+          ]
+        },
+        {
+          "wave": 4,
+          "stipendCredits": 425,
+          "groups": [
+            {
+              "riftId": "abyss_west",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 0.3
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.7,
+              "startDelaySec": 1
+            }
+          ]
+        },
+        {
+          "wave": 5,
+          "stipendCredits": 30,
+          "groups": [
+            {
+              "riftId": "abyss_south",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.5,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "abyss_west",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.3,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1.3,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "skitterling",
+              "count": 4,
+              "spawnIntervalSec": 0.65,
+              "startDelaySec": 2
+            },
+            {
+              "riftId": "abyss_west",
+              "enemyId": "grid_leaper",
+              "count": 1,
+              "spawnIntervalSec": 1.4,
+              "startDelaySec": 2.4
+            }
+          ]
+        },
+        {
+          "wave": 6,
+          "stipendCredits": 275,
+          "groups": [
+            {
+              "riftId": "abyss_south",
+              "enemyId": "sand_stalker",
+              "count": 3,
+              "spawnIntervalSec": 1.2,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "abyss_west",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.65,
+              "startDelaySec": 0.8
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.5,
+              "startDelaySec": 1.6
+            }
+          ]
+        },
+        {
+          "wave": 7,
+          "stipendCredits": 960,
+          "groups": [
+            {
+              "riftId": "abyss_northwest",
+              "enemyId": "shrike_manta",
+              "count": 4,
+              "spawnIntervalSec": 1.15,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.5,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "abyss_west",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 1.4
+            }
+          ]
+        },
+        {
+          "wave": 8,
+          "stipendCredits": 445,
+          "groups": [
+            {
+              "riftId": "abyss_west",
+              "enemyId": "sand_stalker",
+              "count": 3,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 0.3
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1.05,
+              "startDelaySec": 0.8
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "skitterling",
+              "count": 6,
+              "spawnIntervalSec": 0.55,
+              "startDelaySec": 1.2
+            },
+            {
+              "riftId": "abyss_northwest",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.4,
+              "startDelaySec": 1.7
+            }
+          ]
+        },
+        {
+          "wave": 9,
+          "stipendCredits": 460,
+          "groups": [
+            {
+              "riftId": "abyss_east",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "abyss_west",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.4,
+              "startDelaySec": 0.8
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1.05,
+              "startDelaySec": 1.1
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.1,
+              "startDelaySec": 1.4
+            },
+            {
+              "riftId": "abyss_northwest",
+              "enemyId": "skitterling",
+              "count": 5,
+              "spawnIntervalSec": 0.5,
+              "startDelaySec": 1.8
+            }
+          ]
+        },
+        {
+          "wave": 10,
+          "stipendCredits": 400,
+          "groups": [
+            {
+              "riftId": "abyss_west",
+              "enemyId": "skitterling",
+              "count": 7,
+              "spawnIntervalSec": 0.46,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "abyss_east",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.2,
+              "startDelaySec": 0.5
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "sand_stalker",
+              "count": 2,
+              "spawnIntervalSec": 1.05,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "abyss_northwest",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 1.2
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 1.6
+            }
+          ]
+        },
+        {
+          "wave": 11,
+          "stipendCredits": 340,
+          "groups": [
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.1,
+              "startDelaySec": 0
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "carapace_crusher",
+              "count": 1,
+              "spawnIntervalSec": 2.2,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "abyss_west",
+              "enemyId": "sand_stalker",
+              "count": 3,
+              "spawnIntervalSec": 0.95,
+              "startDelaySec": 0.9
+            },
+            {
+              "riftId": "abyss_east",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 0.95,
+              "startDelaySec": 1.2
+            },
+            {
+              "riftId": "abyss_northwest",
+              "enemyId": "shrike_manta",
+              "count": 3,
+              "spawnIntervalSec": 0.9,
+              "startDelaySec": 1.5
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "grid_leaper",
+              "count": 2,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 2
+            }
+          ]
+        },
+        {
+          "wave": 12,
+          "stipendCredits": 320,
+          "groups": [
+            {
+              "riftId": "abyss_west",
+              "enemyId": "hive_matriarch",
+              "count": 1,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 0.4
+            },
+            {
+              "riftId": "abyss_east",
+              "enemyId": "carapace_crusher",
+              "count": 2,
+              "spawnIntervalSec": 2.3,
+              "startDelaySec": 1.6
+            },
+            {
+              "riftId": "abyss_northeast",
+              "enemyId": "grid_leaper",
+              "count": 3,
+              "spawnIntervalSec": 1,
+              "startDelaySec": 2.4
+            },
+            {
+              "riftId": "abyss_northwest",
+              "enemyId": "shrike_manta",
+              "count": 4,
+              "spawnIntervalSec": 0.9,
+              "startDelaySec": 3
+            },
+            {
+              "riftId": "abyss_south",
+              "enemyId": "skitterling",
+              "count": 8,
+              "spawnIntervalSec": 0.45,
+              "startDelaySec": 3.6
+            }
+          ]
+        }
+      ]
     }
   ]
 }

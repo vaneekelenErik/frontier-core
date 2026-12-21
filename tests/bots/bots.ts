@@ -122,9 +122,10 @@ export function runBotMatch(
   content: ContentPack,
   botName: string,
   botFn: BotFn,
-  seed: number
+  seed: number,
+  mapId?: string
 ): BotRunResult {
-  const engine = new FrontierSimEngine(content, { seed });
+  const engine = new FrontierSimEngine(content, { seed, mapId });
   const rng = new Mulberry32((seed ^ 0x9e3779b9) >>> 0);
 
   let guard = 0;

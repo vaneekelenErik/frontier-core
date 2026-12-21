@@ -74,7 +74,10 @@ export function hashSimSnapshot(snap: SimSnapshot): string {
     String(snap.credits),
     String(snap.coreLives),
     snap.activePerks.join(","),
-    snap.pendingDraftOptions.join(",")
+    snap.pendingDraftOptions.join(","),
+    String(q(snap.overdriveCharge)),
+    String(snap.overdriveActiveTicks),
+    snap.blizzardActive ? "1" : "0"
   ];
 
   const rifts = [...snap.rifts].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
