@@ -104,6 +104,16 @@ const ENEMY_COLORS: Record<string, string> = {
   hive_matriarch: "#d93870"
 };
 
+interface WeatherMote {
+  x: number;
+  y: number;
+  speed: number;
+  size: number;
+  phase: number;
+  alpha: number;
+  hue: "a" | "b";
+}
+
 function lerpAngle(current: number, target: number, t: number): number {
   let diff = ((target - current + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   return current + diff * t;
@@ -128,6 +138,8 @@ export class FrontierRenderer {
   private readonly particles: ParticleItem[] = [];
   private readonly floatingTexts: FloatingTextItem[] = [];
   private readonly scorches: ScorchDecal[] = [];
+  private readonly weatherMotes: WeatherMote[] = [];
+  private weatherBiome = "";
   private ambientTimer = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -163,6 +175,8 @@ export class FrontierRenderer {
     this.particles.length = 0;
     this.floatingTexts.length = 0;
     this.scorches.length = 0;
+    this.weatherMotes.length = 0;
+    this.weatherBiome = "";
     this.aimAngles.clear();
     this.targetAimAngles.clear();
     this.recoilMap.clear();
@@ -170,6 +184,24 @@ export class FrontierRenderer {
     this.hitFlashMap.clear();
     this.lastEnemyX.clear();
     this.lastUnitX.clear();
+  }
+
+  private ensureWeatherMotes(biome: string): void {
+    if (this.weatherBiome === biome && this.weatherMotes.length > 0) return;
+    this.weatherBiome = biome;
+    this.weatherMotes.length = 0;
+    const count = biome === "cryo_moon" ? 95 : biome === "spore_abyss" ? 58 : 42;
+    for (let i = 0; i < count; i++) {
+      this.weatherMotes.push({
+        x: this.fxRng.next(),
+        y: this.fxRng.next(),
+        speed: this.fxRng.range(0.03, 0.11),
+        size: this.fxRng.range(1.2, biome === "spore_abyss" ? 3.2 : 2.6),
+        phase: this.fxRng.range(0, Math.PI * 2),
+        alpha: this.fxRng.range(0.25, 0.72),
+        hue: this.fxRng.next() > 0.45 ? "a" : "b"
+      });
+    }
   }
 
   notifyShot(
@@ -338,10 +370,32 @@ export class FrontierRenderer {
           this.fxRng.range(-0.15, 0.15),
           this.fxRng.range(-0.7, -0.3),
           this.fxRng.range(0.05, 0.1),
-          "#ffd87a",
+          map.biome === "cryo_moon" ? "#c2efff" : map.biome === "spore_abyss" ? "#a6ffdd" : "#ffd87a",
           this.fxRng.range(0.7, 1.2)
         );
       }
+    }
+
+    // Step biome weather motes (client-only FxRng)
+    const biome = engine.getMap().biome;
+    this.ensureWeatherMotes(biome);
+    const storm = biome === "cryo_moon" && snap.blizzardActive;
+    for (const m of this.weatherMotes) {
+      if (biome === "cryo_moon") {
+        const mult = storm ? 3.2 : 1.0;
+        m.x -= m.speed * (storm ? 2.4 : 0.45) * mult * dt;
+        m.y += m.speed * (storm ? 1.05 : 0.85) * mult * dt;
+      } else if (biome === "spore_abyss") {
+        m.x += Math.sin(m.phase + this.ambientTimer * 2 + m.y * 12) * 0.012 * dt;
+        m.y -= m.speed * 0.48 * dt;
+      } else {
+        m.x += m.speed * 0.9 * dt;
+        m.y += m.speed * 0.22 * dt;
+      }
+      if (m.x < -0.05) m.x += 1.1;
+      if (m.x > 1.05) m.x -= 1.1;
+      if (m.y < -0.05) m.y += 1.1;
+      if (m.y > 1.05) m.y -= 1.1;
     }
   }
 
@@ -369,18 +423,19 @@ export class FrontierRenderer {
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Deep volcanic stone backdrop around basin
-    ctx.fillStyle = "#18100d";
+    const map = engine.getMap();
+    const biome = map.biome;
+    ctx.fillStyle =
+      biome === "cryo_moon" ? "#0d1724" : biome === "spore_abyss" ? "#0b0918" : "#18100d";
     ctx.fillRect(0, 0, cssW, cssH);
 
-    const map = engine.getMap();
     const px = camera.tileSize * camera.zoom;
     const origin = camera.worldToScreen(0, 0);
 
     ctx.save();
     ctx.translate(origin.x, origin.y);
 
-    // 1. Painted Rust-Basalt Canyon Basin + Terrain Props
+    // 1. Painted Canyon Basin + Terrain Props
     this.drawTerrain(ctx, map, currSnap, px, timeSec, interaction);
 
     // 2. Scorch decals left by artillery explosions
@@ -394,33 +449,58 @@ export class FrontierRenderer {
       ctx.fill();
     }
 
-    // 3. Darkened Frontier Fog outside connected Power Grid + Unioned Glowing Cyan Ring
+    // 3. Frontier Fog outside connected Power Grid + Unioned Glowing Cyan Ring
     const power = engine.getPowerTelemetry();
-    this.drawPowerGridAndFog(ctx, map.width, map.height, px, power, timeSec);
+    this.drawPowerGridAndFog(ctx, map.width, map.height, px, power, timeSec, biome, currSnap);
 
-    // 4. Animated Seismic Migration Trails from active Rifts
+    // 4. Core Overdrive radial shockwave pulse
+    if (currSnap.overdriveActiveTicks > 0 && map.coreCells.length > 0) {
+      let minX = Infinity;
+      let minY = Infinity;
+      for (const c of map.coreCells) {
+        if (c.x < minX) minX = c.x;
+        if (c.y < minY) minY = c.y;
+      }
+      const cx = (minX + 1) * px;
+      const cy = (minY + 1) * px;
+      const wavePhase = (timeSec * 1.4) % 1;
+      const ringR = (1.5 + wavePhase * 12) * px;
+      ctx.save();
+      ctx.strokeStyle = `rgba(88, 240, 255, ${(1 - wavePhase) * 0.48})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Animated Seismic Migration Trails from active Rifts (with directional chevron pips)
     this.drawMigrationTrails(ctx, engine, currSnap, px, timeSec);
 
-    // 5. Structures (Nano Banana 3 bases + smoothly tracking recoiling barrels + Weld-Drones)
+    // 6. Structures (Nano Banana 3 bases + smoothly tracking recoiling barrels + Weld-Drones)
     const structDefs = new Map(engine.getContent().structures.map((s) => [s.id, s]));
     this.drawStructures(ctx, currSnap, structDefs, px, timeSec, interaction);
 
-    // 6. Mobile Squad Units (4-frame animated Trooper / Warden / Goliath Mech)
+    // 7. Mobile Squad Units (4-frame animated Trooper / Warden / Goliath Mech)
     this.drawSquadUnits(ctx, engine.getSquadUnits(), currSnap, structDefs, px, timeSec);
 
-    // 7. Enemies (4-frame animated strips, flipped via scaleX = -1, hit-flash & flyer shadow)
+    // 8. Enemies (4-frame animated strips, flipped via scaleX = -1, hit-flash & flyer shadow)
     this.drawEnemies(ctx, prevSnap, currSnap, alpha, px, timeSec);
 
-    // 8. Travelling Projectiles, Beams, Explosions, Cryo Waves, Tesla Arcs
+    // 9. Travelling Projectiles, Beams, Explosions, Cryo Waves, Tesla Arcs
     this.drawFx(ctx, fxList, px, timeSec);
 
-    // 9. Particles & Floating Bounty Popups
+    // 10. Particles & Floating Bounty Popups
     this.drawParticlesAndText(ctx, px);
 
-    // 10. Build / Drag-to-Fuse Ghost Preview & Selected Range Ring
+    // 11. Build / Drag-to-Fuse Ghost Preview, Geyser Warning Link & Rally Flag
     this.drawInteractionOverlays(ctx, engine, currSnap, structDefs, px, interaction, timeSec);
 
     ctx.restore();
+
+    // 12. Screen-space Biome Weather & Atmosphere Vignette
+    this.drawWeatherOverlay(ctx, cssW, cssH, biome, currSnap, timeSec);
+
     ctx.restore();
   }
 
@@ -579,7 +659,9 @@ export class FrontierRenderer {
     mapH: number,
     px: number,
     power: ReturnType<FrontierSimEngine["getPowerTelemetry"]>,
-    timeSec: number
+    timeSec: number,
+    biome: string,
+    snap: Readonly<SimSnapshot>
   ): void {
     const scale = 32;
     const ow = mapW * scale;
@@ -591,10 +673,15 @@ export class FrontierRenderer {
       this.powerMaskCanvas.height = oh;
     }
 
-    // Subtle darkened frontier fog outside connected Power Grid (kept light so painted basin shines!)
+    // Biome-tuned frontier fog outside connected Power Grid
     const fCtx = this.fogCtx;
     fCtx.clearRect(0, 0, ow, oh);
-    fCtx.fillStyle = "rgba(8, 12, 20, 0.30)";
+    fCtx.fillStyle =
+      biome === "spore_abyss"
+        ? "rgba(8, 6, 22, 0.56)"
+        : biome === "cryo_moon"
+          ? "rgba(8, 16, 28, 0.28)"
+          : "rgba(8, 12, 20, 0.30)";
     fCtx.fillRect(0, 0, ow, oh);
     fCtx.globalCompositeOperation = "destination-out";
     fCtx.fillStyle = "#000";
@@ -639,6 +726,32 @@ export class FrontierRenderer {
       ctx.stroke();
     }
     ctx.restore();
+
+    // Warm amber thermal heater rings during Cryo-Moon blizzards (3.8-cell radius)
+    if (biome === "cryo_moon" && snap.blizzardActive) {
+      const heatRadius = 3.8 * px;
+      ctx.save();
+      for (const src of power.sources) {
+        const sx = src.x * px;
+        const sy = src.y * px;
+        const g = ctx.createRadialGradient(sx, sy, px * 0.3, sx, sy, heatRadius);
+        g.addColorStop(0, "rgba(255, 178, 72, 0.14)");
+        g.addColorStop(1, "rgba(255, 178, 72, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx, sy, heatRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(255, 178, 72, 0.42)";
+        ctx.lineWidth = Math.max(1.5, px * 0.045);
+        ctx.setLineDash([px * 0.22, px * 0.18]);
+        ctx.lineDashOffset = timeSec * px * 0.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, heatRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   private drawMigrationTrails(
@@ -672,6 +785,40 @@ export class FrontierRenderer {
       ctx.setLineDash([px * 0.26, px * 0.2]);
       ctx.lineDashOffset = awake ? -timeSec * px * 1.65 : -timeSec * px * 0.35;
       ctx.stroke();
+
+      // Animated directional chevron pips sliding along active trails toward the Core
+      if (awake) {
+        ctx.setLineDash([]);
+        const totalSegs = trail.points.length - 1;
+        const pipSpacing = 4.0;
+        const offset = (timeSec * 2.2) % pipSpacing;
+        ctx.strokeStyle = "rgba(255, 224, 168, 0.88)";
+        ctx.lineWidth = Math.max(1.8, px * 0.065);
+        for (let s = offset; s < totalSegs; s += pipSpacing) {
+          const idx = Math.floor(s);
+          const frac = s - idx;
+          const a = trail.points[idx];
+          const b = trail.points[idx + 1];
+          if (!a || !b) continue;
+          const ax = (a.x + 0.5) * px;
+          const ay = (a.y + 0.5) * px;
+          const bx = (b.x + 0.5) * px;
+          const by = (b.y + 0.5) * px;
+          const mx = ax + (bx - ax) * frac;
+          const my = ay + (by - ay) * frac;
+          const ang = Math.atan2(by - ay, bx - ax);
+          const sz = Math.max(4, px * 0.16);
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.moveTo(-sz * 0.7, -sz * 0.65);
+          ctx.lineTo(sz * 0.55, 0);
+          ctx.lineTo(-sz * 0.7, sz * 0.65);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
     ctx.restore();
   }
@@ -1122,6 +1269,9 @@ export class FrontierRenderer {
     interaction: InteractionState,
     timeSec: number
   ): void {
+    const map = engine.getMap();
+    const fusions = engine.getContent().fusions;
+
     if (interaction.selectedEntityId !== null) {
       const sel = snap.structures.find((s) => s.entityId === interaction.selectedEntityId);
       const def = sel ? defs.get(sel.structureId) : undefined;
@@ -1138,12 +1288,50 @@ export class FrontierRenderer {
           ctx.fill();
           ctx.stroke();
         }
+
+        // Squad rally flag & tether
+        if (sel.rallyX !== null && sel.rallyY !== null) {
+          const rx = sel.rallyX * px;
+          const ry = sel.rallyY * px;
+          ctx.save();
+          ctx.strokeStyle = "rgba(120, 223, 143, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 5]);
+          ctx.lineDashOffset = -timeSec * 22;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(rx, ry);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Flagpole + pennant
+          ctx.strokeStyle = "#ffd166";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry + px * 0.12);
+          ctx.lineTo(rx, ry - px * 0.42);
+          ctx.stroke();
+          ctx.fillStyle = "#78df8f";
+          ctx.beginPath();
+          ctx.moveTo(rx, ry - px * 0.42);
+          ctx.lineTo(rx + px * 0.34, ry - px * 0.28);
+          ctx.lineTo(rx, ry - px * 0.14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(rx, ry, px * 0.14, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(120, 223, 143, 0.7)";
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
+    // Drag-to-Fuse line + floating compatibility tooltip
     if (interaction.dragFuseSourceId !== null && interaction.dragPointerWorld) {
       const src = snap.structures.find((s) => s.entityId === interaction.dragFuseSourceId);
       if (src) {
+        ctx.save();
         ctx.strokeStyle = "#ffd166";
         ctx.lineWidth = 3;
         ctx.setLineDash([8, 6]);
@@ -1153,6 +1341,93 @@ export class FrontierRenderer {
         ctx.lineTo(interaction.dragPointerWorld.x * px, interaction.dragPointerWorld.y * px);
         ctx.stroke();
         ctx.setLineDash([]);
+
+        if (interaction.hoverCell) {
+          const dst = snap.structures.find(
+            (s) =>
+              s.entityId !== src.entityId &&
+              s.cellX === interaction.hoverCell!.x &&
+              s.cellY === interaction.hoverCell!.y &&
+              s.powered &&
+              !s.fusingIntoId &&
+              s.gridComponentId === src.gridComponentId
+          );
+          if (dst) {
+            const recipe = fusions.find(
+              (f) =>
+                (f.inputA === src.structureId && f.inputB === dst.structureId) ||
+                (f.inputB === src.structureId && f.inputA === dst.structureId)
+            );
+            const resultDef = recipe ? defs.get(recipe.resultId) : undefined;
+            if (resultDef && canStructureSitOnTerrain(resultDef, getTerrain(map, dst.cellX, dst.cellY))) {
+              const label = `FUSE → ${resultDef.name} (0c)`;
+              ctx.font = `800 ${Math.max(11, Math.round(px * 0.28))}px Inter, system-ui, sans-serif`;
+              const tw = ctx.measureText(label).width;
+              const bw = tw + 18;
+              const bh = 24;
+              const bx = (dst.cellX + 0.5) * px - bw / 2;
+              const by = dst.cellY * px - bh - 8;
+              ctx.fillStyle = "rgba(10, 16, 26, 0.94)";
+              ctx.strokeStyle = "#ffd166";
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.roundRect(bx, by, bw, bh, 999);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = "#ffe29a";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(label, (dst.cellX + 0.5) * px, by + bh / 2);
+            }
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // Geyser-to-Rift early-wake warning link when hovering a geyser
+    if (interaction.hoverCell) {
+      const { x, y } = interaction.hoverCell;
+      if (x >= 0 && x < map.width && y >= 0 && y < map.height && getTerrain(map, x, y) === "GEYSER") {
+        const geyser = map.geysers.find((g) => g.x === x && g.y === y);
+        const linkedRift = geyser ? map.rifts.find((r) => r.id === geyser.linkedRiftId) : undefined;
+        if (geyser && linkedRift) {
+          const gx = (geyser.x + 0.5) * px;
+          const gy = (geyser.y + 0.5) * px;
+          const rx = (linkedRift.x + 0.5) * px;
+          const ry = (linkedRift.y + 0.5) * px;
+          const pulse = 0.65 + 0.35 * Math.sin(timeSec * 6.0);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 180, 67, ${pulse})`;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([8, 6]);
+          ctx.lineDashOffset = -timeSec * 36;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(rx, ry);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const mx = (gx + rx) / 2;
+          const my = (gy + ry) / 2;
+          const warnLabel = `WAKES ${linkedRift.name.toUpperCase()} EARLY`;
+          ctx.font = "800 10px Inter, system-ui, sans-serif";
+          const tw = ctx.measureText(warnLabel).width;
+          const bw = tw + 14;
+          const bh = 20;
+          ctx.fillStyle = "rgba(26, 14, 8, 0.92)";
+          ctx.strokeStyle = "#ffb443";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(mx - bw / 2, my - bh / 2, bw, bh, 999);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ffd166";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(warnLabel, mx, my);
+          ctx.restore();
+        }
       }
     }
 
@@ -1160,7 +1435,6 @@ export class FrontierRenderer {
       const def = defs.get(interaction.selectedBuildId);
       if (!def) return;
       const { x, y } = interaction.hoverCell;
-      const map = engine.getMap();
       const power = engine.getPowerTelemetry();
       const terrain = getTerrain(map, x, y);
       const occupied = snap.structures.some((s) => s.cellX === x && s.cellY === y);
@@ -1186,6 +1460,76 @@ export class FrontierRenderer {
       ctx.fillStyle = valid ? "rgba(60, 229, 155, 0.45)" : "rgba(255, 86, 102, 0.45)";
       ctx.fillRect(x * px + 2, y * px + 2, px - 4, px - 4);
     }
+  }
+
+  private drawWeatherOverlay(
+    ctx: CanvasRenderingContext2D,
+    cssW: number,
+    cssH: number,
+    biome: string,
+    snap: Readonly<SimSnapshot>,
+    timeSec: number
+  ): void {
+    this.ensureWeatherMotes(biome);
+    const storm = biome === "cryo_moon" && snap.blizzardActive;
+
+    ctx.save();
+    for (const m of this.weatherMotes) {
+      const sx = m.x * cssW;
+      const sy = m.y * cssH;
+      if (biome === "cryo_moon") {
+        if (storm) {
+          ctx.strokeStyle = `rgba(215, 242, 255, ${Math.min(0.82, m.alpha * 1.15)})`;
+          ctx.lineWidth = Math.max(1.2, m.size * 0.65);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - 20, sy + 9);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = `rgba(220, 244, 255, ${m.alpha * 0.65})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, m.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (biome === "spore_abyss") {
+        const pulse = 0.55 + 0.45 * Math.sin(timeSec * 2.5 + m.phase);
+        const col = m.hue === "a" ? `rgba(94, 245, 232, ${m.alpha * pulse})` : `rgba(197, 140, 255, ${m.alpha * pulse})`;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(sx, sy, m.size, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = `rgba(235, 172, 118, ${m.alpha * 0.34})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, m.size * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Icy blue frost vignette during Cryo-Moon blizzard
+    if (storm) {
+      const vig = ctx.createRadialGradient(
+        cssW * 0.5,
+        cssH * 0.5,
+        Math.min(cssW, cssH) * 0.32,
+        cssW * 0.5,
+        cssH * 0.5,
+        Math.max(cssW, cssH) * 0.68
+      );
+      vig.addColorStop(0, "rgba(120, 200, 255, 0)");
+      vig.addColorStop(1, "rgba(110, 195, 255, 0.28)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+
+    // Pulsing cyan screen-edge shimmer while Core Overdrive is active
+    if (snap.overdriveActiveTicks > 0) {
+      const p = 0.24 + 0.14 * Math.sin(timeSec * 8.5);
+      ctx.strokeStyle = `rgba(56, 224, 255, ${p})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, cssW - 8, cssH - 8);
+    }
+    ctx.restore();
   }
 
   private drawHpBar(

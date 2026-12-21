@@ -9,7 +9,10 @@
     <meta name="theme-color" content="#101824" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>FRONTIER CORE — Planetary Colony TD</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23101824'/><circle cx='16' cy='16' r='9' fill='none' stroke='%2338e0ff' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%2338e0ff'/></svg>" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23101824'/><circle cx='16' cy='16' r='9' fill='none' stroke='%2338e0ff' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%2338e0ff'/></svg>"
+    />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./client/styles.css" />
   </head>
@@ -33,27 +36,58 @@
             <span class="stat-label">CORE</span>
             <strong id="hud-lives">20</strong>
           </div>
-          <div class="stat-pill stat-grid" title="Powered / Brownout Structures">
+          <div class="stat-pill stat-grid" title="Powered / Total Structures">
             <span class="stat-label">GRID</span>
             <strong id="hud-grid">0/0</strong>
           </div>
         </div>
 
         <div class="hud-group hud-controls">
+          <button id="btn-sectors" class="hud-btn" title="Select Planetary Sector">SECTORS</button>
+          <button id="btn-codex" class="hud-btn" title="Fusion Matrix & Xeno Intel">CODEX</button>
           <button id="btn-speed-1" class="hud-btn speed-btn active" data-speed="1">1x</button>
           <button id="btn-speed-2" class="hud-btn speed-btn" data-speed="2">2x</button>
           <button id="btn-speed-3" class="hud-btn speed-btn" data-speed="3">3x</button>
           <button id="btn-pause" class="hud-btn" title="Pause (Space)">II</button>
           <button id="btn-mute" class="hud-btn" title="Toggle Audio">SFX</button>
-          <button id="btn-thumper" class="hud-btn btn-accent-amber hidden" title="Trigger Next Rift Early (+20% CR)">
+          <button id="btn-thumper" class="hud-btn btn-accent-amber hidden" title="Trigger Next Rift Early (+20% CR, +25% Overdrive)">
             THUMPER +20%
           </button>
           <button id="btn-start-wave" class="hud-btn btn-primary">LAUNCH W1</button>
         </div>
       </header>
 
+      <!-- Wave Intel Radar Strip -->
+      <div id="wave-radar" class="wave-radar" aria-label="Upcoming wave intel">
+        <span id="biome-pill" class="biome-pill">RUST-BASALT</span>
+        <div id="radar-chips" class="radar-chips"></div>
+      </div>
+
+      <!-- Right-Edge Core Overdrive Button -->
+      <button id="btn-overdrive" class="overdrive-btn" title="Core Overdrive [Q] — +35% fire rate for 6s & clears EMP">
+        <svg viewBox="0 0 64 64" class="overdrive-svg">
+          <circle cx="32" cy="32" r="27" class="od-track" />
+          <circle cx="32" cy="32" r="27" id="od-ring" class="od-ring" stroke-dasharray="169.65" stroke-dashoffset="169.65" />
+        </svg>
+        <div class="od-inner">
+          <span class="od-label">CORE</span>
+          <strong id="od-pct">0%</strong>
+          <span class="od-key">Q</span>
+        </div>
+      </button>
+
       <!-- Toast Notification Banner -->
       <div id="toast-bar" class="hidden" role="status" aria-live="polite"></div>
+
+      <!-- First-Encounter Enemy Alert Card -->
+      <aside id="enemy-alert" class="enemy-alert hidden" aria-live="polite">
+        <img id="ea-icon" class="ea-icon" alt="" />
+        <div class="ea-body">
+          <div class="ea-kicker">NEW XENO DETECTED</div>
+          <div id="ea-name" class="ea-name">Skitterling</div>
+          <div id="ea-tip" class="ea-tip">Fast swarm — counter with Pulse Turrets or Vulcan.</div>
+        </div>
+      </aside>
 
       <!-- Dismissible JIT Onboarding Callout -->
       <aside id="jit-callout" class="jit-card hidden">
@@ -69,9 +103,12 @@
       <!-- Zero-Scroll Structure Inspector -->
       <aside id="inspector" class="inspector-card hidden" aria-label="Selected structure">
         <div class="insp-header">
-          <div>
-            <div id="insp-name" class="insp-title">Pulse Turret</div>
-            <div id="insp-sub" class="insp-sub">Tier 1 · ONLINE</div>
+          <div class="insp-id-row">
+            <img id="insp-icon" class="insp-icon hidden" alt="" />
+            <div>
+              <div id="insp-name" class="insp-title">Pulse Turret</div>
+              <div id="insp-sub" class="insp-sub">Tier 1 · ONLINE</div>
+            </div>
           </div>
           <div class="insp-header-btns">
             <button id="insp-info-btn" class="icon-btn" title="Detailed stats">(i)</button>
@@ -85,6 +122,7 @@
           <div><span>RNG</span><strong id="insp-rng">4.2</strong></div>
         </div>
         <div id="insp-info-panel" class="insp-info hidden"></div>
+        <button id="insp-quick-fuse" class="hud-btn btn-fuse hidden">FUSE → VULCAN SHREDDER</button>
         <div class="insp-actions">
           <button id="insp-priority" class="hud-btn">PRIO: FIRST</button>
           <button id="insp-rally" class="hud-btn hidden">RALLY</button>
@@ -92,8 +130,40 @@
         </div>
       </aside>
 
-      <!-- Bottom Build Dock (1-6 hotkeys) -->
+      <!-- Bottom Build Dock (1-6 hotkeys with real sprite icons) -->
       <nav id="build-dock" aria-label="Build structures"></nav>
+
+      <!-- Sector Select Modal -->
+      <div id="sectors-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card modal-wide">
+          <div class="modal-top-row">
+            <div>
+              <div class="modal-kicker">ORBITAL DEPLOYMENT</div>
+              <h2 class="modal-title">SELECT PLANETARY SECTOR</h2>
+            </div>
+            <button id="sectors-close" class="icon-btn" title="Close">&times;</button>
+          </div>
+          <div id="sectors-grid" class="sectors-grid"></div>
+        </div>
+      </div>
+
+      <!-- Fusion Matrix & Xeno Intel Codex Modal -->
+      <div id="codex-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card modal-wide">
+          <div class="modal-top-row">
+            <div>
+              <div class="modal-kicker">TACTICAL DATABASE</div>
+              <h2 class="modal-title">FRONTIER CODEX</h2>
+            </div>
+            <button id="codex-close" class="icon-btn" title="Close">&times;</button>
+          </div>
+          <div class="codex-tabs">
+            <button id="tab-fusions" class="hud-btn active">FUSION MATRIX (7)</button>
+            <button id="tab-enemies" class="hud-btn">XENO INTEL (6)</button>
+          </div>
+          <div id="codex-body" class="codex-body"></div>
+        </div>
+      </div>
 
       <!-- Tech Perk Draft Modal (Waves 3, 6, 9) -->
       <div id="draft-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">

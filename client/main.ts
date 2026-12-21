@@ -1,14 +1,17 @@
 import contentJson from "../data/content.json";
 import {
   FrontierSimEngine,
+  canStructureSitOnTerrain,
+  getTerrain,
   type Command,
   type ContentPack,
   type SimEvent,
   type SimSnapshot,
   type StructureDef,
+  type StructureSnapshot,
   type TargetPriority
 } from "../sim/index.js";
-import { loadAssetPack } from "./assets.js";
+import { loadAssetManager, type AssetManager } from "./assets.js";
 import { ProceduralAudio } from "./audio.js";
 import { BasinCamera } from "./camera.js";
 import { FxRng } from "./fxRng.js";
@@ -37,6 +40,10 @@ declare global {
       poweredCount: number;
       brownoutCount: number;
       spriteMode: "greybox" | "asset-pack";
+      mapId: string;
+      activeBiome: string;
+      overdriveCharge: number;
+      blizzardActive: boolean;
       enqueueCommand: (cmd: Command) => void;
     };
   }
@@ -46,9 +53,18 @@ const content = contentJson as unknown as ContentPack;
 const FIXED_DT = 1 / content.constants.fixedHz;
 const MAX_SUBSTEPS = content.constants.maxSubsteps;
 const PRIORITIES: TargetPriority[] = ["FIRST", "LAST", "STRONGEST", "CLOSEST"];
+const OD_RING_CIRCUMFERENCE = 169.65;
 
 const debugFlags = readDebugFlags();
+const initialParams = new URLSearchParams(window.location.search);
+const requestedSector = initialParams.get("sector");
+const defaultMapId = content.maps[0]?.id ?? "rust_basalt_badlands";
+let currentMapId = content.maps.some((m) => m.id === requestedSector)
+  ? (requestedSector as string)
+  : defaultMapId;
+
 let engine = new FrontierSimEngine(content, {
+  mapId: currentMapId,
   seed: 20261220,
   startingCreditsOverride: debugFlags.testMode ? 99999 : undefined
 });
@@ -61,7 +77,9 @@ const camera = new BasinCamera(engine.getMap().width, engine.getMap().height);
 
 const buildDefs: StructureDef[] = content.structures.filter((s) => s.tier === 1);
 const defById = new Map(content.structures.map((s) => [s.id, s]));
+const enemyById = new Map(content.enemies.map((e) => [e.id, e]));
 
+let assetMgr: AssetManager | null = null;
 let prevSnap: Readonly<SimSnapshot> = engine.snapshot();
 let currSnap: Readonly<SimSnapshot> = prevSnap;
 let accumulator = 0;
@@ -70,9 +88,13 @@ let paused = false;
 let lastFrameMs = performance.now();
 let timeSec = 0;
 let toastTimer = 0;
+let enemyAlertTimer = 0;
 let infoOpen = false;
 let spriteMode: "greybox" | "asset-pack" = "greybox";
 let lastModalKey = "";
+let lastRadarKey = "";
+let activeCodexTab: "fusions" | "enemies" = "fusions";
+let sectorSwitching = false;
 const fxList: RenderFxItem[] = [];
 
 const interaction: InteractionState = {
@@ -84,21 +106,80 @@ const interaction: InteractionState = {
   rallyModeEntityId: null
 };
 
+// Metadata copy for UI cards
+const ROLE_LABELS: Record<string, string> = {
+  POWER: "POWER",
+  SWARM_DPS: "SWARM",
+  ARTILLERY: "SPLASH",
+  CONTROL: "SLOW",
+  BLOCKER: "SQUAD",
+  ECONOMY: "MINER"
+};
+
+const BIOME_META: Record<string, { pill: string; cls: string; desc: string }> = {
+  rust_basalt: {
+    pill: "RUST-BASALT",
+    cls: "",
+    desc: "Ochre canyon badlands with rich geysers. Classic Power-Grid expansion & fusion training ground."
+  },
+  cryo_moon: {
+    pill: "CRYO-MOON",
+    cls: "cryo",
+    desc: "Periodic blizzards chill turrets (-25% ROF) outside thermal rings (3.8 cells from Core/Pylons/Tesla)."
+  },
+  spore_abyss: {
+    pill: "SPORE-FOG",
+    cls: "spore",
+    desc: "Dense bioluminescent spore-fog cloaks enemies outside the Power Grid. Push forward relays & Prism spires."
+  }
+};
+
+const ENEMY_TIPS: Record<string, { tag: string; tip: string }> = {
+  skitterling: { tag: "SWARM", tip: "Fast pack runner — shred with Pulse Turrets, Vulcan Shredder, or Troopers." },
+  carapace_crusher: { tag: "ARMOR", tip: "High Flat Armor blocks light bullets — crack with Seismic Mortar or Prism Rail-Spire." },
+  grid_leaper: { tag: "RAIDER", tip: "Hunts exposed Relay Pylons & Extractors to cause Brownouts — guard with squads." },
+  sand_stalker: { tag: "BURROW", tip: "Cloaked underground until revealed by Cryo-Grav, Prism Rail-Spire, or Tesla aura." },
+  shrike_manta: { tag: "FLYER", tip: "Flies over basalt mesas toward the Core — stop with Pulse, Flak Salvo, or Prism." },
+  hive_matriarch: { tag: "BOSS", tip: "Emits EMP Roars at 66% & 33% HP — upgrade Pylons to Tesla Substations & hit hard." }
+};
+
+const FUSION_SUMMARIES: Record<string, string> = {
+  tesla_substation: "7.0-cell mega-radius, shocks foes & boosts nearby turret ROF +20%. Immune to EMP Roar.",
+  vulcan_shredder: "Twin rotary barrels with spin-up acceleration — melts huge swarms and flyer flocks.",
+  tectonic_howitzer: "Massive crater splash with permanent Armor Shatter (-8 Flat Armor per shell).",
+  prism_rail_spire: "Piercing beam hits Air/Ground, ignores 50% armor, and strips stealth/burrow.",
+  flak_salvo_battery: "Cluster rockets hit Ground & Air swarms with AoE knockback.",
+  goliath_siege_mech: "Heavy walking mech you can tap-to-rally anywhere to crush brutes & save Pylons.",
+  aegis_shield_bunker: "Shielded Wardens project a dome shielding adjacent Pylons & Extractors."
+};
+
 // DOM references
 const hudWave = document.getElementById("hud-wave")!;
 const hudCredits = document.getElementById("hud-credits")!;
 const hudLives = document.getElementById("hud-lives")!;
 const hudGrid = document.getElementById("hud-grid")!;
+const btnSectors = document.getElementById("btn-sectors") as HTMLButtonElement;
+const btnCodex = document.getElementById("btn-codex") as HTMLButtonElement;
 const btnStartWave = document.getElementById("btn-start-wave") as HTMLButtonElement;
 const btnThumper = document.getElementById("btn-thumper") as HTMLButtonElement;
 const btnPause = document.getElementById("btn-pause") as HTMLButtonElement;
 const btnMute = document.getElementById("btn-mute") as HTMLButtonElement;
 const speedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".speed-btn"));
+const biomePill = document.getElementById("biome-pill")!;
+const radarChips = document.getElementById("radar-chips")!;
+const btnOverdrive = document.getElementById("btn-overdrive") as HTMLButtonElement;
+const odRing = document.getElementById("od-ring") as unknown as SVGCircleElement;
+const odPct = document.getElementById("od-pct")!;
 const toastBar = document.getElementById("toast-bar")!;
+const enemyAlert = document.getElementById("enemy-alert")!;
+const eaIcon = document.getElementById("ea-icon") as HTMLImageElement;
+const eaName = document.getElementById("ea-name")!;
+const eaTip = document.getElementById("ea-tip")!;
 const buildDock = document.getElementById("build-dock")!;
 const jitCallout = document.getElementById("jit-callout")!;
 const jitDismiss = document.getElementById("jit-dismiss")!;
 const inspector = document.getElementById("inspector")!;
+const inspIcon = document.getElementById("insp-icon") as HTMLImageElement;
 const inspName = document.getElementById("insp-name")!;
 const inspSub = document.getElementById("insp-sub")!;
 const inspHp = document.getElementById("insp-hp")!;
@@ -108,9 +189,18 @@ const inspRng = document.getElementById("insp-rng")!;
 const inspInfoPanel = document.getElementById("insp-info-panel")!;
 const inspInfoBtn = document.getElementById("insp-info-btn")!;
 const inspCloseBtn = document.getElementById("insp-close-btn")!;
+const inspQuickFuseBtn = document.getElementById("insp-quick-fuse") as HTMLButtonElement;
 const inspPriorityBtn = document.getElementById("insp-priority")!;
 const inspRallyBtn = document.getElementById("insp-rally")!;
 const inspSellBtn = document.getElementById("insp-sell")!;
+const sectorsModal = document.getElementById("sectors-modal")!;
+const sectorsClose = document.getElementById("sectors-close")!;
+const sectorsGrid = document.getElementById("sectors-grid")!;
+const codexModal = document.getElementById("codex-modal")!;
+const codexClose = document.getElementById("codex-close")!;
+const tabFusions = document.getElementById("tab-fusions")!;
+const tabEnemies = document.getElementById("tab-enemies")!;
+const codexBody = document.getElementById("codex-body")!;
 const draftModal = document.getElementById("draft-modal")!;
 const draftOptions = document.getElementById("draft-options")!;
 const endModal = document.getElementById("end-modal")!;
@@ -125,19 +215,52 @@ function showToast(msg: string): void {
   toastTimer = 2.0;
 }
 
+function showEnemyAlert(enemyId: string): void {
+  const def = enemyById.get(enemyId);
+  if (!def) return;
+  const tip = ENEMY_TIPS[enemyId]?.tip ?? "Adjust your defense grid.";
+  const icon = assetMgr?.getEnemyIcon(enemyId);
+  if (icon) {
+    eaIcon.src = icon;
+    eaIcon.classList.remove("hidden");
+  } else {
+    eaIcon.classList.add("hidden");
+  }
+  eaName.textContent = def.name;
+  eaTip.textContent = tip;
+  enemyAlert.classList.remove("hidden");
+  enemyAlertTimer = 4.5;
+}
+
 function enqueue(cmd: Command): void {
   audio.unlock();
   engine.enqueue({ ...cmd, tick: engine.snapshot().tick });
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  POWER: "POWER",
-  SWARM_DPS: "SWARM",
-  ARTILLERY: "SPLASH",
-  CONTROL: "SLOW",
-  BLOCKER: "SQUAD",
-  ECONOMY: "MINER"
-};
+function findQuickFuseMatch(
+  sel: StructureSnapshot,
+  snap: Readonly<SimSnapshot>
+): { partner: StructureSnapshot; resultDef: StructureDef } | null {
+  if (!sel.powered || sel.fusingIntoId) return null;
+  const map = engine.getMap();
+  const terrain = getTerrain(map, sel.cellX, sel.cellY);
+  for (const other of snap.structures) {
+    if (other.entityId === sel.entityId) continue;
+    if (!other.powered || other.fusingIntoId) continue;
+    if (other.gridComponentId !== sel.gridComponentId) continue;
+    const recipe = content.fusions.find(
+      (f) =>
+        (f.inputA === sel.structureId && f.inputB === other.structureId) ||
+        (f.inputB === sel.structureId && f.inputA === other.structureId)
+    );
+    if (!recipe) continue;
+    const resultDef = defById.get(recipe.resultId);
+    if (resultDef && canStructureSitOnTerrain(resultDef, terrain)) {
+      return { partner: other, resultDef };
+    }
+  }
+  return null;
+}
 
 function renderBuildDock(): void {
   buildDock.innerHTML = "";
@@ -145,13 +268,20 @@ function renderBuildDock(): void {
     const btn = document.createElement("button");
     btn.className = "build-card";
     btn.dataset.id = def.id;
+    const icon = assetMgr?.getStructureIcon(def.id);
+    const thumbHtml = icon
+      ? `<img class="build-thumb" src="${icon}" alt="" />`
+      : `<div class="build-thumb" aria-hidden="true"></div>`;
     btn.innerHTML = `
+      ${thumbHtml}
+      <div class="build-info">
+        <span class="build-name">${def.name}</span>
+        <span class="build-meta">
+          <span>${ROLE_LABELS[def.role] ?? def.role}</span>
+          <span class="build-cost">${def.cost}c</span>
+        </span>
+      </div>
       <span class="build-key">${idx + 1}</span>
-      <span class="build-name">${def.name}</span>
-      <span class="build-meta">
-        <span>${ROLE_LABELS[def.role] ?? def.role}</span>
-        <span class="build-cost">${def.cost}c</span>
-      </span>
     `;
     btn.addEventListener("click", () => {
       audio.unlock();
@@ -165,6 +295,157 @@ function renderBuildDock(): void {
   });
 }
 
+function updateWaveRadar(snap: Readonly<SimSnapshot>): void {
+  const map = engine.getMap();
+  const key = `${snap.mapId}:${snap.wave}:${snap.blizzardActive}:${spriteMode}`;
+  if (lastRadarKey === key) return;
+  lastRadarKey = key;
+
+  const meta = BIOME_META[map.biome] ?? { pill: map.biome.toUpperCase(), cls: "", desc: "" };
+  biomePill.className = "biome-pill";
+  if (map.biome === "cryo_moon" && snap.blizzardActive) {
+    biomePill.textContent = "CRYO BLIZZARD";
+    biomePill.classList.add("blizzard");
+  } else {
+    biomePill.textContent = meta.pill;
+    if (meta.cls) biomePill.classList.add(meta.cls);
+  }
+
+  const waveDef = map.waves[snap.wave - 1];
+  const counts = new Map<string, number>();
+  if (waveDef) {
+    for (const g of waveDef.groups) {
+      counts.set(g.enemyId, (counts.get(g.enemyId) ?? 0) + g.count);
+    }
+  }
+  radarChips.innerHTML = "";
+  for (const [enemyId, count] of counts) {
+    const def = enemyById.get(enemyId);
+    const chip = document.createElement("div");
+    chip.className = "radar-chip";
+    const icon = assetMgr?.getEnemyIcon(enemyId);
+    const tag = ENEMY_TIPS[enemyId]?.tag ?? def?.traits[0] ?? "XENO";
+    chip.innerHTML = `${icon ? `<img src="${icon}" alt="" />` : ""}<strong>×${count}</strong><span>${tag}</span>`;
+    chip.title = `${def?.name ?? enemyId}: ${ENEMY_TIPS[enemyId]?.tip ?? ""}`;
+    radarChips.appendChild(chip);
+  }
+}
+
+function renderSectorsModal(): void {
+  sectorsGrid.innerHTML = "";
+  for (const m of content.maps) {
+    const meta = BIOME_META[m.biome] ?? { pill: m.biome.toUpperCase(), cls: "", desc: "" };
+    const stars = Math.max(0, Math.min(3, metaSave.starsByMap[m.id] ?? 0));
+    const card = document.createElement("button");
+    card.className = `sector-card${m.id === currentMapId ? " active" : ""}`;
+    card.innerHTML = `
+      <span class="biome-pill ${meta.cls}">${meta.pill}</span>
+      <h3>${m.name}</h3>
+      <p>${meta.desc}</p>
+      <div class="sector-stars">${"★".repeat(stars)}${"☆".repeat(3 - stars)}</div>
+    `;
+    card.addEventListener("click", () => {
+      void loadSector(m.id);
+    });
+    sectorsGrid.appendChild(card);
+  }
+}
+
+function renderCodexBody(): void {
+  tabFusions.classList.toggle("active", activeCodexTab === "fusions");
+  tabEnemies.classList.toggle("active", activeCodexTab === "enemies");
+  codexBody.innerHTML = "";
+
+  if (activeCodexTab === "fusions") {
+    for (const f of content.fusions) {
+      const a = defById.get(f.inputA);
+      const b = defById.get(f.inputB);
+      const res = defById.get(f.resultId);
+      const iconA = assetMgr?.getStructureIcon(f.inputA);
+      const iconB = assetMgr?.getStructureIcon(f.inputB);
+      const iconR = assetMgr?.getStructureIcon(f.resultId);
+      const item = document.createElement("div");
+      item.className = "codex-item";
+      item.innerHTML = `
+        <div class="codex-icons">
+          ${iconA ? `<img src="${iconA}" alt="" />` : ""}
+          <span>+</span>
+          ${iconB ? `<img src="${iconB}" alt="" />` : ""}
+          <span>→</span>
+          ${iconR ? `<img src="${iconR}" alt="" />` : ""}
+        </div>
+        <div>
+          <h4>${res?.name ?? f.resultId}</h4>
+          <p>${a?.name ?? f.inputA} + ${b?.name ?? f.inputB} (0c)<br/>${FUSION_SUMMARIES[f.resultId] ?? ""}</p>
+        </div>
+      `;
+      codexBody.appendChild(item);
+    }
+  } else {
+    for (const e of content.enemies) {
+      const icon = assetMgr?.getEnemyIcon(e.id);
+      const tip = ENEMY_TIPS[e.id]?.tip ?? "";
+      const item = document.createElement("div");
+      item.className = "codex-item";
+      item.innerHTML = `
+        <div class="codex-icons">
+          ${icon ? `<img src="${icon}" alt="" />` : ""}
+        </div>
+        <div>
+          <h4>${e.name}</h4>
+          <p>SPD ${e.speed.toFixed(2)} · ARM ${e.armor} · ${e.traits.join(", ")}<br/>${tip}</p>
+        </div>
+      `;
+      codexBody.appendChild(item);
+    }
+  }
+}
+
+async function loadSector(mapId: string): Promise<void> {
+  if (sectorSwitching) return;
+  const targetMap = content.maps.find((m) => m.id === mapId);
+  if (!targetMap) return;
+  sectorSwitching = true;
+  try {
+    currentMapId = mapId;
+    if (assetMgr) {
+      await assetMgr.switchBiome(targetMap.biome);
+      renderer.setAssetPack(assetMgr.pack);
+    }
+    engine = new FrontierSimEngine(content, {
+      mapId: currentMapId,
+      seed: 20261220,
+      startingCreditsOverride: debugFlags.testMode ? 99999 : undefined
+    });
+    prevSnap = engine.snapshot();
+    currSnap = prevSnap;
+    fxList.length = 0;
+    renderer.resetFx();
+    camera.fitToBasin();
+    interaction.selectedEntityId = null;
+    interaction.selectedBuildId = "relay_pylon";
+    interaction.dragFuseSourceId = null;
+    interaction.dragPointerWorld = null;
+    interaction.rallyModeEntityId = null;
+    infoOpen = false;
+    lastModalKey = "";
+    lastRadarKey = "";
+    sectorsModal.classList.add("hidden");
+    endModal.classList.add("hidden");
+    draftModal.classList.add("hidden");
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("sector", mapId);
+    window.history.replaceState(null, "", url.toString());
+
+    renderBuildDock();
+    syncHud();
+    showToast(`Deployed: ${targetMap.name}`);
+  } finally {
+    sectorSwitching = false;
+  }
+}
+
 function syncHud(): void {
   const snap = currSnap;
   hudWave.textContent = `${snap.wave}/${snap.totalWaves}`;
@@ -173,11 +454,18 @@ function syncHud(): void {
   const powered = snap.structures.filter((s) => s.powered).length;
   const brownout = snap.structures.length - powered;
   hudGrid.textContent = `${powered}/${snap.structures.length}`;
-  if (brownout > 0) {
-    hudGrid.style.color = "#ffb443";
-  } else {
-    hudGrid.style.color = "";
-  }
+  hudGrid.style.color = brownout > 0 ? "#ffb443" : "";
+
+  updateWaveRadar(snap);
+
+  // Core Overdrive SVG gauge
+  const odClamped = Math.max(0, Math.min(1, snap.overdriveCharge / 100));
+  odRing.setAttribute("stroke-dashoffset", (OD_RING_CIRCUMFERENCE * (1 - odClamped)).toFixed(2));
+  const odActive = snap.overdriveActiveTicks > 0;
+  const odReady = snap.overdriveCharge >= 100 && !odActive;
+  odPct.textContent = odActive ? "ACTIVE" : `${Math.floor(snap.overdriveCharge)}%`;
+  btnOverdrive.classList.toggle("ready", odReady);
+  btnOverdrive.classList.toggle("active", odActive);
 
   // Dock selection & affordability
   for (const el of buildDock.querySelectorAll<HTMLButtonElement>(".build-card")) {
@@ -204,6 +492,13 @@ function syncHud(): void {
   } else {
     const def = defById.get(sel.structureId);
     inspector.classList.remove("hidden");
+    const sIcon = assetMgr?.getStructureIcon(sel.structureId);
+    if (sIcon) {
+      inspIcon.src = sIcon;
+      inspIcon.classList.remove("hidden");
+    } else {
+      inspIcon.classList.add("hidden");
+    }
     inspName.textContent = def?.name ?? sel.structureId;
     inspSub.textContent = `T${def?.tier ?? 1} · ${sel.powered ? "ONLINE" : "BROWNOUT (50% ARMOR)"}`;
     inspSub.style.color = sel.powered ? "#38e0ff" : "#ffb443";
@@ -213,6 +508,15 @@ function syncHud(): void {
     inspRng.textContent = def?.range ? def.range.toFixed(1) : def?.powerRadius ? `${def.powerRadius}P` : "—";
     inspPriorityBtn.textContent = `PRIO: ${sel.priority}`;
     inspRallyBtn.classList.toggle("hidden", !def?.squadCount);
+
+    const quickMatch = findQuickFuseMatch(sel, snap);
+    if (quickMatch) {
+      inspQuickFuseBtn.textContent = `FUSE → ${quickMatch.resultDef.name.toUpperCase()}`;
+      inspQuickFuseBtn.classList.remove("hidden");
+    } else {
+      inspQuickFuseBtn.classList.add("hidden");
+    }
+
     inspInfoPanel.classList.toggle("hidden", !infoOpen);
     if (infoOpen && def) {
       const recipes = content.fusions
@@ -291,6 +595,10 @@ function syncHud(): void {
     poweredCount: powered,
     brownoutCount: brownout,
     spriteMode,
+    mapId: snap.mapId,
+    activeBiome: engine.getMap().biome,
+    overdriveCharge: Math.floor(snap.overdriveCharge),
+    blizzardActive: snap.blizzardActive,
     enqueueCommand: (cmd: Command) => {
       engine.enqueue({ ...cmd, tick: engine.snapshot().tick });
     }
@@ -332,6 +640,18 @@ function handleEvents(events: readonly SimEvent[]): void {
       case "WAVE_CLEARED":
         audio.playWaveClear();
         saveRunSave(engine.serializeRunSave());
+        break;
+      case "OVERDRIVE_ACTIVATED":
+        audio.playFuse();
+        shakeMag = Math.max(shakeMag, 3.8);
+        showToast(`CORE OVERDRIVE! +35% ROF (${ev.durationSec}s)`);
+        break;
+      case "ENEMY_SPAWNED":
+        if (!metaSave.seenEnemyIds.includes(ev.enemyId)) {
+          metaSave.seenEnemyIds.push(ev.enemyId);
+          saveMetaSave(metaSave);
+          showEnemyAlert(ev.enemyId);
+        }
         break;
       case "DAMAGE_DEALT":
         renderer.notifyHit(ev.targetId);
@@ -407,7 +727,6 @@ canvas.addEventListener("pointerdown", (e) => {
   const pos = cellFromClient(e.clientX, e.clientY);
   interaction.hoverCell = { x: pos.x, y: pos.y };
 
-  // Start drag-to-fuse if grabbing an existing powered structure
   const hit = currSnap.structures.find((s) => s.cellX === pos.x && s.cellY === pos.y);
   if (hit && hit.powered && !hit.fusingIntoId && e.button === 0 && !interaction.rallyModeEntityId) {
     interaction.dragFuseSourceId = hit.entityId;
@@ -508,6 +827,36 @@ canvas.addEventListener(
 );
 
 // HUD & keyboard bindings
+btnSectors.addEventListener("click", () => {
+  renderSectorsModal();
+  sectorsModal.classList.remove("hidden");
+});
+sectorsClose.addEventListener("click", () => sectorsModal.classList.add("hidden"));
+sectorsModal.addEventListener("click", (e) => {
+  if (e.target === sectorsModal) sectorsModal.classList.add("hidden");
+});
+
+btnCodex.addEventListener("click", () => {
+  renderCodexBody();
+  codexModal.classList.remove("hidden");
+});
+codexClose.addEventListener("click", () => codexModal.classList.add("hidden"));
+codexModal.addEventListener("click", (e) => {
+  if (e.target === codexModal) codexModal.classList.add("hidden");
+});
+tabFusions.addEventListener("click", () => {
+  activeCodexTab = "fusions";
+  renderCodexBody();
+});
+tabEnemies.addEventListener("click", () => {
+  activeCodexTab = "enemies";
+  renderCodexBody();
+});
+
+btnOverdrive.addEventListener("click", () => {
+  enqueue({ tick: currSnap.tick, type: "CAST_OVERDRIVE" });
+});
+
 btnStartWave.addEventListener("click", () => {
   enqueue({ tick: currSnap.tick, type: "START_WAVE" });
 });
@@ -542,6 +891,18 @@ inspCloseBtn.addEventListener("click", () => {
   infoOpen = false;
   syncHud();
 });
+inspQuickFuseBtn.addEventListener("click", () => {
+  const sel = currSnap.structures.find((s) => s.entityId === interaction.selectedEntityId);
+  if (!sel) return;
+  const match = findQuickFuseMatch(sel, currSnap);
+  if (!match) return;
+  enqueue({
+    tick: currSnap.tick,
+    type: "FUSE_STRUCTURES",
+    sourceEntityId: match.partner.entityId,
+    targetEntityId: sel.entityId
+  });
+});
 inspPriorityBtn.addEventListener("click", () => {
   const sel = currSnap.structures.find((s) => s.entityId === interaction.selectedEntityId);
   if (!sel) return;
@@ -568,12 +929,14 @@ jitDismiss.addEventListener("click", () => {
 });
 btnRestart.addEventListener("click", () => {
   engine = new FrontierSimEngine(content, {
+    mapId: currentMapId,
     seed: (Date.now() & 0xfffffff) || 20261220,
     startingCreditsOverride: debugFlags.testMode ? 99999 : undefined
   });
   prevSnap = engine.snapshot();
   currSnap = prevSnap;
   lastModalKey = "";
+  lastRadarKey = "";
   fxList.length = 0;
   renderer.resetFx();
   interaction.selectedEntityId = null;
@@ -587,6 +950,15 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     paused = !paused;
     btnPause.classList.toggle("active", paused);
+    return;
+  }
+  if (e.key === "q" || e.key === "Q") {
+    enqueue({ tick: currSnap.tick, type: "CAST_OVERDRIVE" });
+    return;
+  }
+  if (e.key === "Escape") {
+    sectorsModal.classList.add("hidden");
+    codexModal.classList.add("hidden");
     return;
   }
   const num = Number(e.key);
@@ -606,7 +978,7 @@ function resize(): void {
 }
 window.addEventListener("resize", resize);
 
-// Expose setter hook for optional Milestone 5 asset loader (kept modular!)
+// Expose setter hook for optional external asset loader
 export function attachAssetLoaderHook(
   cb: (setPack: (pack: Parameters<FrontierRenderer["setAssetPack"]>[0]) => void) => Promise<boolean>
 ): void {
@@ -625,10 +997,13 @@ if (debugFlags.forceTutorial || metaSave.tutorialStatus === "PENDING") {
 }
 syncHud();
 
-void loadAssetPack().then((pack) => {
-  if (pack) {
-    renderer.setAssetPack(pack);
+void loadAssetManager(engine.getMap().biome).then((mgr) => {
+  if (mgr) {
+    assetMgr = mgr;
+    renderer.setAssetPack(mgr.pack);
     spriteMode = "asset-pack";
+    renderBuildDock();
+    lastRadarKey = "";
     syncHud();
   }
 });
@@ -648,6 +1023,13 @@ function frame(nowMs: number): void {
     toastTimer -= rawDt;
     if (toastTimer <= 0) {
       toastBar.classList.add("hidden");
+    }
+  }
+
+  if (enemyAlertTimer > 0) {
+    enemyAlertTimer -= rawDt;
+    if (enemyAlertTimer <= 0) {
+      enemyAlert.classList.add("hidden");
     }
   }
 
