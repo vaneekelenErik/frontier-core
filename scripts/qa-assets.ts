@@ -12,7 +12,14 @@ const manifest = JSON.parse(readFileSync(resolve(assetsDir, "game_manifest.json"
   atlas_hashes: Record<string, string>;
 };
 const pack = JSON.parse(readFileSync(resolve(assetsDir, manifest.assetPack), "utf8")) as {
-  atlases: Record<string, string>;
+  atlases: {
+    basin?: string;
+    basins?: Record<string, string>;
+    terrain: string;
+    bases: string;
+    barrels: string;
+    units: string;
+  };
   terrainFrames: Record<string, { x: number; y: number; w: number; h: number; pivot: unknown }>;
   baseFrames: Record<string, { x: number; y: number; w: number; h: number; pivot: unknown }>;
   barrelFrames: Record<string, { x: number; y: number; w: number; h: number; pivot: unknown }>;
@@ -47,7 +54,7 @@ for (const [k, v] of Object.entries(pack.unitFrames)) {
   v.frames.forEach((f, idx) => checkPivot(`unit:${k}[${idx}]`, f.pivot));
 }
 
-// 3. Verify every structureId & enemyId in content.json exists in asset-pack.json
+// 3. Verify every structureId, enemyId, and map biome in content.json exists in asset-pack.json
 for (const s of content.structures) {
   if (!pack.baseFrames[s.id]) {
     errors.push(`Missing base sprite for structureId: ${s.id}`);
@@ -58,9 +65,11 @@ for (const e of content.enemies) {
     errors.push(`Missing unit strip for enemyId: ${e.id}`);
   }
 }
-
-if (pack.atlases["basin"] && !manifest.atlas_hashes[pack.atlases["basin"]]) {
-  errors.push(`Missing SHA-256 hash for basin atlas: ${pack.atlases["basin"]}`);
+for (const m of content.maps) {
+  const basinFile = pack.atlases.basins?.[m.biome];
+  if (!basinFile || !manifest.atlas_hashes[basinFile]) {
+    errors.push(`Missing SHA-256 hash for map biome basin: ${m.biome}`);
+  }
 }
 
 if (errors.length > 0) {
@@ -70,5 +79,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `qa:assets PASS | ${Object.keys(manifest.atlas_hashes).length} WebP atlases SHA-256 verified | basin=${pack.atlases["basin"] ?? "none"} | ${Object.keys(pack.baseFrames).length} structure bases | ${Object.keys(pack.barrelFrames).length} barrels | ${Object.keys(pack.unitFrames).length} unit strips (4-tuple pivots intact)`
+  `qa:assets PASS | ${Object.keys(manifest.atlas_hashes).length} WebP atlases SHA-256 verified | biomes=${Object.keys(pack.atlases.basins ?? {}).join(",")} | ${Object.keys(pack.baseFrames).length} structure bases | ${Object.keys(pack.barrelFrames).length} barrels | ${Object.keys(pack.unitFrames).length} unit strips (4-tuple pivots intact)`
 );

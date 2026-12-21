@@ -162,15 +162,15 @@ def fit_strip_row_consistent(sprites: list[Image.Image], slot_size: int, fill_ra
     return outs
 
 
-def pack_basin() -> str:
-    src = Image.open(RAW / "basin_master.jpg").convert("RGB")
+def pack_basin(raw_name: str, out_name: str) -> str:
+    src = Image.open(RAW / raw_name).convert("RGB")
     sw, sh = src.size
     # Guide was 1778x1000 with centered 1600x1000 (32:20) basin
     crop_w = int(round(sh * 32 / 20))
     x0 = (sw - crop_w) // 2
     cropped = src.crop((x0, 0, x0 + crop_w, sh))
     final = cropped.resize((1536, 960), Image.Resampling.LANCZOS)
-    out_path = OUT / "sector1_basin.webp"
+    out_path = OUT / out_name
     final.save(out_path, "WEBP", quality=90, method=6)
     print(f"Packed {out_path.name} ({final.size[0]}x{final.size[1]}, {out_path.stat().st_size // 1024} KB)")
     return sha256_file(out_path)
@@ -371,17 +371,23 @@ def build_contact_sheet(pack: dict) -> None:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    # Remove any old files cleanly before writing updated atlases
-    basin_hash = pack_basin()
+    basin1_hash = pack_basin("basin_master.jpg", "sector1_basin.webp")
+    basin2_hash = pack_basin("cryo_basin_master.jpg", "sector2_cryo_basin.webp")
+    basin3_hash = pack_basin("spore_basin_master.jpg", "sector3_spore_basin.webp")
     terrain_frames, terrain_hash = pack_terrain_props()
     base_frames, base_hash = pack_structures_bases()
     barrel_frames, barrel_hash = pack_turret_barrels()
     unit_frames, unit_hash = pack_units_atlas()
 
     asset_pack = {
-        "schemaVersion": "1.1.0",
+        "schemaVersion": "1.2.0",
         "atlases": {
             "basin": "sector1_basin.webp",
+            "basins": {
+                "rust_basalt": "sector1_basin.webp",
+                "cryo_moon": "sector2_cryo_basin.webp",
+                "spore_abyss": "sector3_spore_basin.webp",
+            },
             "terrain": "terrain_props.webp",
             "bases": "structures_bases.webp",
             "barrels": "structures_barrels.webp",
@@ -395,10 +401,12 @@ def main() -> None:
     (OUT / "asset-pack.json").write_text(json.dumps(asset_pack, indent=2) + "\n", encoding="utf-8")
 
     manifest = {
-        "version": "1.1.0",
+        "version": "1.2.0",
         "assetPack": "asset-pack.json",
         "atlas_hashes": {
-            "sector1_basin.webp": basin_hash,
+            "sector1_basin.webp": basin1_hash,
+            "sector2_cryo_basin.webp": basin2_hash,
+            "sector3_spore_basin.webp": basin3_hash,
             "terrain_props.webp": terrain_hash,
             "structures_bases.webp": base_hash,
             "structures_barrels.webp": barrel_hash,
@@ -407,7 +415,7 @@ def main() -> None:
     }
     (OUT / "game_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     build_contact_sheet(asset_pack)
-    print("DONE packing all 5 Nano Banana 3 WebP atlases.")
+    print("DONE packing all 7 Nano Banana 3 WebP atlases (3 biomes + 4 sprite sheets).")
 
 
 if __name__ == "__main__":

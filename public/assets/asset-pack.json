@@ -1,7 +1,12 @@
 {
-  "schemaVersion": "1.1.0",
+  "schemaVersion": "1.2.0",
   "atlases": {
     "basin": "sector1_basin.webp",
+    "basins": {
+      "rust_basalt": "sector1_basin.webp",
+      "cryo_moon": "sector2_cryo_basin.webp",
+      "spore_abyss": "sector3_spore_basin.webp"
+    },
     "terrain": "terrain_props.webp",
     "bases": "structures_bases.webp",
     "barrels": "structures_barrels.webp",
