@@ -13,19 +13,21 @@ const manifest = JSON.parse(readFileSync(resolve(assetsDir, "game_manifest.json"
 };
 const pack = JSON.parse(readFileSync(resolve(assetsDir, manifest.assetPack), "utf8")) as {
   atlases: {
-    basin?: string;
-    basins?: Record<string, string>;
+    grounds?: Record<string, string>;
+    biomeLayers?: Record<string, string>;
     terrain: string;
     bases: string;
     barrels: string;
     units: string;
   };
+  biomeLayerFrames?: Record<string, Record<string, { x: number; y: number; w: number; h: number; pivot: unknown }>>;
   terrainFrames: Record<string, { x: number; y: number; w: number; h: number; pivot: unknown }>;
   baseFrames: Record<string, { x: number; y: number; w: number; h: number; pivot: unknown }>;
   barrelFrames: Record<string, { x: number; y: number; w: number; h: number; pivot: unknown }>;
   unitFrames: Record<string, { frameCount: number; frames: Array<{ pivot: unknown }> }>;
 };
 
+const REQUIRED_LAYER_KEYS = ["mesa_2x2", "ridge_h", "ridge_v", "pillar_1x1", "rim_pad", "floor_decal"];
 const errors: string[] = [];
 
 // 1. Verify SHA-256 bytes match disk for every atlas
@@ -53,6 +55,12 @@ for (const [k, v] of Object.entries(pack.barrelFrames)) checkPivot(`barrel:${k}`
 for (const [k, v] of Object.entries(pack.unitFrames)) {
   v.frames.forEach((f, idx) => checkPivot(`unit:${k}[${idx}]`, f.pivot));
 }
+for (const [biome, frames] of Object.entries(pack.biomeLayerFrames ?? {})) {
+  for (const reqKey of REQUIRED_LAYER_KEYS) {
+    if (!frames[reqKey]) errors.push(`Missing layer frame '${reqKey}' for biome '${biome}'`);
+  }
+  for (const [k, v] of Object.entries(frames)) checkPivot(`layer:${biome}:${k}`, v.pivot);
+}
 
 // 3. Verify every structureId, enemyId, and map biome in content.json exists in asset-pack.json
 for (const s of content.structures) {
@@ -66,9 +74,16 @@ for (const e of content.enemies) {
   }
 }
 for (const m of content.maps) {
-  const basinFile = pack.atlases.basins?.[m.biome];
-  if (!basinFile || !manifest.atlas_hashes[basinFile]) {
-    errors.push(`Missing SHA-256 hash for map biome basin: ${m.biome}`);
+  const groundFile = pack.atlases.grounds?.[m.biome];
+  const layerFile = pack.atlases.biomeLayers?.[m.biome];
+  if (!groundFile || !manifest.atlas_hashes[groundFile]) {
+    errors.push(`Missing SHA-256 hash for map biome ground: ${m.biome}`);
+  }
+  if (!layerFile || !manifest.atlas_hashes[layerFile]) {
+    errors.push(`Missing SHA-256 hash for map biome layer sheet: ${m.biome}`);
+  }
+  if (!pack.biomeLayerFrames?.[m.biome]) {
+    errors.push(`Missing biomeLayerFrames entry for biome: ${m.biome}`);
   }
 }
 
@@ -79,5 +94,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `qa:assets PASS | ${Object.keys(manifest.atlas_hashes).length} WebP atlases SHA-256 verified | biomes=${Object.keys(pack.atlases.basins ?? {}).join(",")} | ${Object.keys(pack.baseFrames).length} structure bases | ${Object.keys(pack.barrelFrames).length} barrels | ${Object.keys(pack.unitFrames).length} unit strips (4-tuple pivots intact)`
+  `qa:assets PASS | ${Object.keys(manifest.atlas_hashes).length} WebP atlases SHA-256 verified | biomes=${Object.keys(pack.atlases.grounds ?? {}).join(",")} | ${Object.keys(pack.baseFrames).length} structure bases | ${Object.keys(pack.barrelFrames).length} barrels | ${Object.keys(pack.unitFrames).length} unit strips (4-tuple pivots intact)`
 );

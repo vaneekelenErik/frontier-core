@@ -19,7 +19,9 @@ export interface SpriteRect {
 }
 
 export interface LoadedAssetPack {
-  basin: ImageBitmap | null;
+  ground: ImageBitmap | null;
+  biomeLayer: ImageBitmap | null;
+  biomeLayerFrames: Record<string, SpriteRect> | null;
   terrain: ImageBitmap;
   bases: ImageBitmap;
   barrels: ImageBitmap;
@@ -126,6 +128,10 @@ export class FrontierRenderer {
   private readonly powerMaskCtx: CanvasRenderingContext2D;
   private readonly fogCanvas: HTMLCanvasElement;
   private readonly fogCtx: CanvasRenderingContext2D;
+  private readonly basinCanvas: HTMLCanvasElement;
+  private readonly basinCtx: CanvasRenderingContext2D;
+  private basinCacheKey = "";
+  private assetPackVersion = 0;
   private readonly fxRng = new FxRng(0xca11ab1e);
   private assetPack: LoadedAssetPack | null = null;
   private readonly aimAngles = new Map<number, number>();
@@ -161,10 +167,19 @@ export class FrontierRenderer {
     const fc = this.fogCanvas.getContext("2d");
     if (!fc) throw new Error("Fog context unavailable");
     this.fogCtx = fc;
+
+    this.basinCanvas = document.createElement("canvas");
+    this.basinCanvas.width = 1536;
+    this.basinCanvas.height = 960;
+    const bc = this.basinCanvas.getContext("2d");
+    if (!bc) throw new Error("Basin compositor context unavailable");
+    this.basinCtx = bc;
   }
 
   setAssetPack(pack: LoadedAssetPack | null): void {
     this.assetPack = pack;
+    this.assetPackVersion++;
+    this.basinCacheKey = "";
   }
 
   hasAssetPack(): boolean {
@@ -374,6 +389,28 @@ export class FrontierRenderer {
           this.fxRng.range(0.7, 1.2)
         );
       }
+      // Subtle melee clash sparks between engaged squad units and their targets
+      for (const u of engine.getSquadUnits()) {
+        if (u.hp <= 0 || u.engagedEnemyId === null) continue;
+        if (this.fxRng.next() > 0.35) continue;
+        const en = snap.enemies.find((e) => e.entityId === u.engagedEnemyId);
+        if (!en) continue;
+        const mx = (u.x + en.x) * 0.5;
+        const my = (u.y + en.y) * 0.5;
+        for (let k = 0; k < 2; k++) {
+          const a = this.fxRng.range(0, Math.PI * 2);
+          const sp = this.fxRng.range(0.9, 2.2);
+          this.spawnParticle(
+            mx,
+            my,
+            Math.cos(a) * sp,
+            Math.sin(a) * sp,
+            0.05,
+            k === 0 ? "#fff6cc" : "#ffbe55",
+            0.18
+          );
+        }
+      }
     }
 
     // Step biome weather motes (client-only FxRng)
@@ -504,6 +541,221 @@ export class FrontierRenderer {
     ctx.restore();
   }
 
+  private getCompositedBasinCanvas(
+    map: ReturnType<FrontierSimEngine["getMap"]>,
+    ap: LoadedAssetPack | null
+  ): HTMLCanvasElement | null {
+    if (!ap?.ground || !ap.biomeLayer || !ap.biomeLayerFrames) return null;
+    const key = `${map.id}:${map.biome}:${this.assetPackVersion}:${ap.biomeLayerFrames["mesa_2x2"]?.x ?? 0}`;
+    if (this.basinCacheKey === key) return this.basinCanvas;
+    this.basinCacheKey = key;
+
+    const W = 1536;
+    const H = 960;
+    const T = W / map.width; // 48px for 32x20
+    const bCtx = this.basinCtx;
+    const frames = ap.biomeLayerFrames;
+
+    bCtx.clearRect(0, 0, W, H);
+
+    // Layer 0: Seamless unobstructed painted ground canvas
+    bCtx.drawImage(ap.ground, 0, 0, W, H);
+
+    // Layer 1a: Scattered floor decals (craters, ice fissures, spore pools) on open floor
+    const decalFrame = frames["floor_decal"];
+    if (decalFrame) {
+      let decalCount = 0;
+      bCtx.save();
+      bCtx.globalAlpha = map.biome === "spore_abyss" ? 0.72 : 0.58;
+      for (let y = 2; y < map.height - 2 && decalCount < 14; y++) {
+        for (let x = 2; x < map.width - 2 && decalCount < 14; x++) {
+          if (getTerrain(map, x, y) !== "FLOOR") continue;
+          const hash = ((x * 197 + y * 353 + map.id.length * 17) >>> 0) % 29;
+          if (hash !== 0) continue;
+          // Keep decals clear of Core/Rifts/Geysers/Tech Pods
+          let clear = true;
+          for (let dy = -1; dy <= 1 && clear; dy++) {
+            for (let dx = -1; dx <= 1 && clear; dx++) {
+              const nt = getTerrain(map, x + dx, y + dy);
+              if (nt === "CORE" || nt === "RIFT" || nt === "GEYSER" || nt === "TECH_POD") {
+                clear = false;
+              }
+            }
+          }
+          if (!clear) continue;
+          const sz = T * 1.45;
+          const cx = (x + 0.5) * T;
+          const cy = (y + 0.5) * T;
+          bCtx.save();
+          bCtx.translate(cx, cy);
+          if (((x * 13 + y * 7) & 1) === 1) bCtx.scale(-1, 1);
+          bCtx.drawImage(
+            ap.biomeLayer,
+            decalFrame.x,
+            decalFrame.y,
+            decalFrame.w,
+            decalFrame.h,
+            -sz / 2,
+            -sz / 2,
+            sz,
+            sz
+          );
+          bCtx.restore();
+          decalCount++;
+        }
+      }
+      bCtx.restore();
+    }
+
+    // Core reinforced metallic foundation beneath 2x2 coreCells
+    if (map.coreCells.length > 0) {
+      let minX = Infinity;
+      let minY = Infinity;
+      for (const c of map.coreCells) {
+        if (c.x < minX) minX = c.x;
+        if (c.y < minY) minY = c.y;
+      }
+      const cx = (minX + 1) * T;
+      const cy = (minY + 1) * T;
+      const padR = T * 1.38;
+      bCtx.save();
+      bCtx.fillStyle = "rgba(18, 26, 36, 0.72)";
+      bCtx.strokeStyle =
+        map.biome === "cryo_moon"
+          ? "rgba(140, 224, 255, 0.55)"
+          : map.biome === "spore_abyss"
+            ? "rgba(170, 140, 255, 0.55)"
+            : "rgba(255, 200, 110, 0.45)";
+      bCtx.lineWidth = 3;
+      bCtx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = cx + Math.cos(a) * padR;
+        const py = cy + Math.sin(a) * padR;
+        if (i === 0) bCtx.moveTo(px, py);
+        else bCtx.lineTo(px, py);
+      }
+      bCtx.closePath();
+      bCtx.fill();
+      bCtx.stroke();
+      bCtx.restore();
+    }
+
+    // Layer 1b: Soft feathered ambient-occlusion ground shadow under every MESA & RIM cell
+    const aoColor =
+      map.biome === "cryo_moon"
+        ? "rgba(14, 34, 58, 0.30)"
+        : map.biome === "spore_abyss"
+          ? "rgba(8, 4, 22, 0.48)"
+          : "rgba(18, 9, 4, 0.34)";
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        const t = getTerrain(map, x, y);
+        if (t !== "MESA" && t !== "RIM") continue;
+        const cx = (x + 0.5) * T;
+        const cy = (y + 0.62) * T;
+        const grad = bCtx.createRadialGradient(cx, cy, T * 0.12, cx, cy, T * 0.94);
+        grad.addColorStop(0, aoColor);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        bCtx.fillStyle = grad;
+        bCtx.beginPath();
+        bCtx.arc(cx, cy, T * 0.94, 0, Math.PI * 2);
+        bCtx.fill();
+      }
+    }
+
+    // Layer 2a: Greedy multi-tile MESA partitioning (2x2 -> 2x1 -> 1x2 -> 1x1)
+    type LayerPiece = {
+      kind: "mesa_2x2" | "ridge_h" | "ridge_v" | "pillar_1x1" | "rim_pad";
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      sortY: number;
+    };
+    const used: boolean[][] = Array.from({ length: map.height }, () =>
+      Array.from({ length: map.width }, () => false)
+    );
+    const pieces: LayerPiece[] = [];
+    const isUnusedMesa = (x: number, y: number) =>
+      x >= 0 && x < map.width && y >= 0 && y < map.height && !used[y]![x] && getTerrain(map, x, y) === "MESA";
+
+    // Pass 1: 2x2 mesa islands
+    for (let y = 0; y < map.height - 1; y++) {
+      for (let x = 0; x < map.width - 1; x++) {
+        if (isUnusedMesa(x, y) && isUnusedMesa(x + 1, y) && isUnusedMesa(x, y + 1) && isUnusedMesa(x + 1, y + 1)) {
+          used[y]![x] = used[y]![x + 1] = used[y + 1]![x] = used[y + 1]![x + 1] = true;
+          pieces.push({ kind: "mesa_2x2", x, y, w: 2, h: 2, sortY: y + 2 });
+        }
+      }
+    }
+    // Pass 2: 2x1 horizontal ridges
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width - 1; x++) {
+        if (isUnusedMesa(x, y) && isUnusedMesa(x + 1, y)) {
+          used[y]![x] = used[y]![x + 1] = true;
+          pieces.push({ kind: "ridge_h", x, y, w: 2, h: 1, sortY: y + 1 });
+        }
+      }
+    }
+    // Pass 3: 1x2 vertical cliff spurs
+    for (let y = 0; y < map.height - 1; y++) {
+      for (let x = 0; x < map.width; x++) {
+        if (isUnusedMesa(x, y) && isUnusedMesa(x, y + 1)) {
+          used[y]![x] = used[y + 1]![x] = true;
+          pieces.push({ kind: "ridge_v", x, y, w: 1, h: 2, sortY: y + 2 });
+        }
+      }
+    }
+    // Pass 4: remaining 1x1 spires
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        if (isUnusedMesa(x, y)) {
+          used[y]![x] = true;
+          pieces.push({ kind: "pillar_1x1", x, y, w: 1, h: 1, sortY: y + 1 });
+        }
+      }
+    }
+    // Layer 2b: High-ground RIM perch pads sorted into the same 2.5D Y-order
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        if (getTerrain(map, x, y) === "RIM") {
+          pieces.push({ kind: "rim_pad", x, y, w: 1, h: 1, sortY: y + 1.05 });
+        }
+      }
+    }
+
+    pieces.sort((a, b) => (a.sortY !== b.sortY ? a.sortY - b.sortY : a.x - b.x));
+
+    for (const item of pieces) {
+      const f = frames[item.kind];
+      if (!f) continue;
+      const isRim = item.kind === "rim_pad";
+      const isMulti = item.w > 1 || item.h > 1;
+      const scaleMul = isMulti ? 1.28 : isRim ? 1.22 : 1.18;
+      const dw = item.w * T * scaleMul;
+      const dh = item.h * T * scaleMul;
+      const cx = (item.x + item.w / 2) * T;
+      const cy = (item.y + item.h / 2) * T - T * 0.08;
+
+      // Grounded base shadow ellipse
+      bCtx.fillStyle = map.biome === "cryo_moon" ? "rgba(18, 42, 68, 0.28)" : "rgba(0, 0, 0, 0.34)";
+      bCtx.beginPath();
+      bCtx.ellipse(cx + T * 0.05, cy + dh * 0.26, dw * 0.44, dh * 0.24, 0, 0, Math.PI * 2);
+      bCtx.fill();
+
+      bCtx.save();
+      bCtx.translate(cx, cy);
+      if (!isRim && ((item.x * 73 + item.y * 31) & 1) === 1) {
+        bCtx.scale(-1, 1);
+      }
+      bCtx.drawImage(ap.biomeLayer, f.x, f.y, f.w, f.h, -dw / 2, -dh / 2, dw, dh);
+      bCtx.restore();
+    }
+
+    return this.basinCanvas;
+  }
+
   private drawTerrain(
     ctx: CanvasRenderingContext2D,
     map: ReturnType<FrontierSimEngine["getMap"]>,
@@ -515,9 +767,10 @@ export class FrontierRenderer {
     const worldW = map.width * px;
     const worldH = map.height * px;
     const ap = this.assetPack;
+    const basinCanvas = this.getCompositedBasinCanvas(map, ap);
 
-    if (ap?.basin) {
-      ctx.drawImage(ap.basin, 0, 0, worldW, worldH);
+    if (basinCanvas) {
+      ctx.drawImage(basinCanvas, 0, 0, worldW, worldH);
     } else {
       const grad = ctx.createRadialGradient(
         worldW * 0.5, worldH * 0.5, worldW * 0.1,
@@ -555,7 +808,7 @@ export class FrontierRenderer {
         const cx = x * px;
         const cy = y * px;
 
-        if (!ap?.basin) {
+        if (!basinCanvas) {
           if (t === "MESA") {
             ctx.fillStyle = "#2b1d18";
             ctx.fillRect(cx, cy, px + 0.5, px + 0.5);
@@ -777,6 +1030,16 @@ export class FrontierRenderer {
         const y = (pt.y + 0.5) * px;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
+      }
+      if (awake) {
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "rgba(255, 98, 68, 0.14)";
+        ctx.lineWidth = px * 0.65;
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.strokeStyle = awake
         ? "rgba(255, 98, 68, 0.65)"

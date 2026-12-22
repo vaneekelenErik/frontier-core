@@ -5,6 +5,7 @@ import {
   computePowerGrid,
   getCoreCenter,
   getTerrain,
+  isWalkableTerrain,
   traceMigrationTrails,
   type FlowFieldResult,
   type MigrationTrail,
@@ -58,6 +59,7 @@ export interface SquadUnitState {
   attackCooldown: number;
   respawnTimer: number;
   engagedEnemyId: number | null;
+  engagedEnemyIds: number[];
 }
 
 export interface StructureEntity {
@@ -107,6 +109,9 @@ export interface EnemyEntity {
   empTriggered: boolean[];
   snapTargetX: number | null;
   snapTargetY: number | null;
+  laneOffset: number;
+  engagedUnitId: number | null;
+  duelSlot: number;
 }
 
 interface ScheduledSpawn {
@@ -181,6 +186,7 @@ export class FrontierSimEngine {
   private powerGrid: PowerGridResult;
   private flowField: FlowFieldResult;
   private migrationTrails: MigrationTrail[];
+  private blockedCellSet = new Set<number>();
 
   private economy: EconomyAudit;
   private totalLeaks = 0;
@@ -242,7 +248,8 @@ export class FrontierSimEngine {
     }
 
     this.powerGrid = computePowerGrid(this.map, this.constants, []);
-    this.flowField = computeFlowField(this.map, new Set());
+    this.blockedCellSet = new Set<number>();
+    this.flowField = computeFlowField(this.map, this.blockedCellSet);
     this.migrationTrails = traceMigrationTrails(this.map, this.flowField);
   }
 
@@ -565,20 +572,34 @@ export class FrontierSimEngine {
     const sortedEnemies = this.getSortedEnemies();
     const sortedStructures = this.getSortedStructures();
 
-    // Update squad units (respawn + rally movement + engagement reset)
-    const activeBlockers: SquadUnitState[] = [];
+    // Update squad units (respawn + dynamic intercept + duel positioning)
+    const activeBlockers: Array<{
+      unit: SquadUnitState;
+      cap: number;
+      parentDef: StructureDef | undefined;
+    }> = [];
+    const unitById = new Map<number, SquadUnitState>();
+
     for (const s of sortedStructures) {
       const def = this.structuresById.get(s.structureId);
       if (!def || s.units.length === 0) continue;
       const rallyX = s.rallyX ?? s.cellX + 0.5;
       const rallyY = s.rallyY ?? s.cellY + 0.5;
       const moveSpeed = def.moveSpeed ?? 2.2;
+      const isGoliath = def.id === "goliath_siege_mech";
+      const cap = isGoliath ? 3 : 2;
+      const interceptLeash = isGoliath ? 2.8 : 2.1;
       const respawnSpeedMult = this.hasPerk("RAPID_DROP_BAYS") ? 1 / (1 - 0.35) : 1.0;
 
       for (let i = 0; i < s.units.length; i++) {
         const u = s.units[i];
         if (!u) continue;
         if (u.hp <= 0) {
+          for (const eid of u.engagedEnemyIds) {
+            const en = this.enemies.get(eid);
+            if (en && en.engagedUnitId === u.id) en.engagedUnitId = null;
+          }
+          u.engagedEnemyIds.length = 0;
           u.engagedEnemyId = null;
           if (s.powered) {
             u.respawnTimer -= this.fixedDt * respawnSpeedMult;
@@ -592,22 +613,102 @@ export class FrontierSimEngine {
           continue;
         }
         u.attackCooldown = Math.max(0, u.attackCooldown - this.fixedDt);
-        if (u.engagedEnemyId !== null && !this.enemies.has(u.engagedEnemyId)) {
-          u.engagedEnemyId = null;
+
+        // Prune dead or out-of-leash engaged enemies
+        const kept: number[] = [];
+        for (const eid of u.engagedEnemyIds) {
+          const en = this.enemies.get(eid);
+          const eDef = en ? this.enemiesById.get(en.enemyId) : undefined;
+          if (!en || en.hp <= 0 || eDef?.domain !== "GROUND") {
+            if (en && en.engagedUnitId === u.id) en.engagedUnitId = null;
+            continue;
+          }
+          const dUnit = Math.hypot(en.x - u.x, en.y - u.y);
+          const dRally = Math.hypot(en.x - rallyX, en.y - rallyY);
+          if (dUnit > 1.35 || dRally > interceptLeash + 0.75) {
+            if (en.engagedUnitId === u.id) en.engagedUnitId = null;
+            continue;
+          }
+          en.duelSlot = kept.length;
+          en.engagedUnitId = u.id;
+          kept.push(eid);
+        }
+        u.engagedEnemyIds = kept;
+
+        // Intercept closest unengaged ground enemies within leash up to block capacity
+        while (u.engagedEnemyIds.length < cap) {
+          let bestEnemy: EnemyEntity | null = null;
+          let bestDist = 2.4;
+          for (const en of sortedEnemies) {
+            if (en.hp <= 0 || en.engagedUnitId !== null) continue;
+            const eDef = this.enemiesById.get(en.enemyId);
+            if (!eDef || eDef.domain !== "GROUND") continue;
+            if (Math.hypot(en.x - rallyX, en.y - rallyY) > interceptLeash) continue;
+            const dUnit = Math.hypot(en.x - u.x, en.y - u.y);
+            if (dUnit < bestDist) {
+              bestDist = dUnit;
+              bestEnemy = en;
+            }
+          }
+          if (!bestEnemy) break;
+          bestEnemy.engagedUnitId = u.id;
+          bestEnemy.duelSlot = u.engagedEnemyIds.length;
+          bestEnemy.revealed = true;
+          bestEnemy.revealTimer = Math.max(bestEnemy.revealTimer, 1.5);
+          u.engagedEnemyIds.push(bestEnemy.entityId);
         }
 
-        // Formation offset around rally point
-        const angle = (i / Math.max(1, s.units.length)) * Math.PI * 2;
-        const offsetR = s.units.length > 1 ? 0.38 : 0;
-        const goalX = rallyX + Math.cos(angle) * offsetR;
-        const goalY = rallyY + Math.sin(angle) * offsetR;
+        u.engagedEnemyId = u.engagedEnemyIds[0] ?? null;
+
+        // Move toward primary engaged enemy or back to formation around rally point
+        let goalX: number;
+        let goalY: number;
+        if (u.engagedEnemyIds.length > 0) {
+          const pe = this.enemies.get(u.engagedEnemyIds[0]!);
+          if (pe) {
+            const dx = u.x - pe.x;
+            const dy = u.y - pe.y;
+            const d = Math.hypot(dx, dy) || 1;
+            let rawX = pe.x + (dx / d) * 0.36;
+            let rawY = pe.y + (dy / d) * 0.36;
+            // Clamp to intercept leash around rally point
+            const rx = rawX - rallyX;
+            const ry = rawY - rallyY;
+            const rd = Math.hypot(rx, ry);
+            if (rd > interceptLeash) {
+              rawX = rallyX + (rx / rd) * interceptLeash;
+              rawY = rallyY + (ry / rd) * interceptLeash;
+            }
+            goalX = rawX;
+            goalY = rawY;
+          } else {
+            goalX = rallyX;
+            goalY = rallyY;
+          }
+        } else {
+          const angle = (i / Math.max(1, s.units.length)) * Math.PI * 2;
+          const offsetR = s.units.length > 1 ? 0.42 : 0;
+          goalX = rallyX + Math.cos(angle) * offsetR;
+          goalY = rallyY + Math.sin(angle) * offsetR;
+        }
+
         const dist = Math.hypot(goalX - u.x, goalY - u.y);
         if (dist > 0.05) {
           const step = Math.min(dist, moveSpeed * this.fixedDt);
-          u.x += ((goalX - u.x) / dist) * step;
-          u.y += ((goalY - u.y) / dist) * step;
+          const nx = u.x + ((goalX - u.x) / dist) * step;
+          const ny = u.y + ((goalY - u.y) / dist) * step;
+          if (this.isWalkablePoint(nx, ny)) {
+            u.x = nx;
+            u.y = ny;
+          } else if (this.isWalkablePoint(nx, u.y)) {
+            u.x = nx;
+          } else if (this.isWalkablePoint(u.x, ny)) {
+            u.y = ny;
+          }
         }
-        activeBlockers.push(u);
+
+        unitById.set(u.id, u);
+        activeBlockers.push({ unit: u, cap, parentDef: def });
       }
     }
 
@@ -620,7 +721,7 @@ export class FrontierSimEngine {
       }
     }
 
-    // Enemy movement & melee behavior
+    // Enemy movement, duel surround positioning, flank bypass & valley dispersion
     let empDirty = false;
     for (const e of sortedEnemies) {
       const def = this.enemiesById.get(e.enemyId);
@@ -696,32 +797,39 @@ export class FrontierSimEngine {
       const speedMult = Math.max(0.25, 1 - e.slowFactor);
       const speed = def.speed * speedMult;
 
-      // Ground enemies can be blocked by nearby squad units (which also reveal burrowed enemies!)
-      let blockedByUnit: SquadUnitState | null = null;
-      if (def.domain === "GROUND") {
-        for (const u of activeBlockers) {
-          if (u.hp <= 0) continue;
-          const d = Math.hypot(u.x - e.x, u.y - e.y);
-          if (d <= 0.72) {
-            blockedByUnit = u;
-            e.revealed = true;
-            e.revealTimer = Math.max(e.revealTimer, 1.5);
-            break;
+      // Case A: Engaged in melee duel with a squad unit (surround slots)
+      if (def.domain === "GROUND" && e.engagedUnitId !== null) {
+        const u = unitById.get(e.engagedUnitId);
+        if (u && u.hp > 0) {
+          e.revealed = true;
+          e.revealTimer = Math.max(e.revealTimer, 1.5);
+          const baseAng = Math.atan2(e.y - u.y, e.x - u.x);
+          const slotOffset = e.duelSlot === 1 ? 1.15 : e.duelSlot === 2 ? -1.15 : 0;
+          const slotAng = baseAng + slotOffset * (e.duelSlot === 0 ? 0 : 0.35);
+          const slotX = u.x + Math.cos(slotAng) * 0.42;
+          const slotY = u.y + Math.sin(slotAng) * 0.42;
+          const sd = Math.hypot(slotX - e.x, slotY - e.y);
+          if (sd > 0.04) {
+            const st = Math.min(sd, speed * this.fixedDt);
+            const nx = e.x + ((slotX - e.x) / sd) * st;
+            const ny = e.y + ((slotY - e.y) / sd) * st;
+            if (this.isWalkablePoint(nx, ny)) {
+              e.x = nx;
+              e.y = ny;
+            }
           }
+          if (Math.hypot(u.x - e.x, u.y - e.y) <= 0.68 && e.attackCooldown <= 0 && def.attackRate > 0) {
+            e.attackCooldown = 1 / def.attackRate;
+            const parent = this.structures.get(u.parentEntityId);
+            const parentDef = parent ? this.structuresById.get(parent.structureId) : undefined;
+            const uArmor = parentDef?.unitArmor ?? 0;
+            const dmg = Math.max(1, def.attackDamage - uArmor);
+            u.hp = Math.max(0, u.hp - dmg);
+          }
+          continue;
+        } else {
+          e.engagedUnitId = null;
         }
-      }
-
-      if (blockedByUnit) {
-        blockedByUnit.engagedEnemyId = e.entityId;
-        if (e.attackCooldown <= 0 && def.attackRate > 0) {
-          e.attackCooldown = 1 / def.attackRate;
-          const parent = this.structures.get(blockedByUnit.parentEntityId);
-          const parentDef = parent ? this.structuresById.get(parent.structureId) : undefined;
-          const uArmor = parentDef?.unitArmor ?? 0;
-          const dmg = Math.max(1, def.attackDamage - uArmor);
-          blockedByUnit.hp = Math.max(0, blockedByUnit.hp - dmg);
-        }
-        continue;
       }
 
       // Pylon-Hunter prioritizes exposed floor relay_pylon / extractor_rig within 5.5 cells
@@ -779,7 +887,9 @@ export class FrontierSimEngine {
         continue;
       }
 
-      // Ground flow-field movement with cell-center snap on turns
+      // Case B: Unengaged ground flow-field movement with laneOffset dispersion
+      let curDirX = 0;
+      let curDirY = 0;
       let remaining = speed * this.fixedDt;
       for (let sub = 0; sub < 3 && remaining > 1e-6; sub++) {
         const cx = Math.max(0, Math.min(this.map.width - 1, Math.floor(e.x)));
@@ -792,8 +902,9 @@ export class FrontierSimEngine {
 
         const dirX = this.flowField.dirX[cy]?.[cx] ?? 0;
         const dirY = this.flowField.dirY[cy]?.[cx] ?? 0;
+        curDirX = dirX;
+        curDirY = dirY;
         if (dirX === 0 && dirY === 0) {
-          // Fallback straight toward Core center if stuck
           const fdx = this.coreCenter.x - e.x;
           const fdy = this.coreCenter.y - e.y;
           const fd = Math.hypot(fdx, fdy);
@@ -803,6 +914,8 @@ export class FrontierSimEngine {
           }
           e.vx = fdx / fd;
           e.vy = fdy / fd;
+          curDirX = e.vx;
+          curDirY = e.vy;
           const st = Math.min(remaining, fd);
           e.x += e.vx * st;
           e.y += e.vy * st;
@@ -810,8 +923,17 @@ export class FrontierSimEngine {
           continue;
         }
 
-        const targetX = cx + 0.5 + dirX;
-        const targetY = cy + 0.5 + dirY;
+        // Apply lateral laneOffset if the shifted point stays walkable (snag-free in narrow throats)
+        const perpX = -dirY;
+        const perpY = dirX;
+        const centerTX = cx + 0.5 + dirX;
+        const centerTY = cy + 0.5 + dirY;
+        const shiftedTX = centerTX + perpX * e.laneOffset;
+        const shiftedTY = centerTY + perpY * e.laneOffset;
+        const useShift = this.isWalkablePoint(shiftedTX, shiftedTY);
+        const targetX = useShift ? shiftedTX : centerTX;
+        const targetY = useShift ? shiftedTY : centerTY;
+
         const tx = targetX - e.x;
         const ty = targetY - e.y;
         const td = Math.hypot(tx, ty);
@@ -829,6 +951,71 @@ export class FrontierSimEngine {
           e.x += e.vx * remaining;
           e.y += e.vy * remaining;
           remaining = 0;
+        }
+      }
+
+      // Purely perpendicular lateral flank bypass around full-capacity blockers + forward-safe separation
+      let steerX = 0;
+      let steerY = 0;
+      const fLen = Math.hypot(curDirX, curDirY);
+      for (const b of activeBlockers) {
+        if (b.unit.engagedEnemyIds.length < b.cap) continue;
+        const dx = e.x - b.unit.x;
+        const dy = e.y - b.unit.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 1.1 && d > 0.01) {
+          const push = (1.1 - d) * 1.45 * speed * this.fixedDt;
+          const perpX = fLen > 0.1 ? -curDirY / fLen : -dy / d;
+          const perpY = fLen > 0.1 ? curDirX / fLen : dx / d;
+          const sideDot = dx * perpX + dy * perpY;
+          const sideSign =
+            Math.abs(sideDot) > 0.02 ? Math.sign(sideDot) : e.entityId % 2 === 0 ? 1 : -1;
+          steerX += perpX * sideSign * push;
+          steerY += perpY * sideSign * push;
+        }
+      }
+
+      let sepX = 0;
+      let sepY = 0;
+      for (const other of sortedEnemies) {
+        if (other.entityId === e.entityId || other.engagedUnitId !== null) continue;
+        const oDef = this.enemiesById.get(other.enemyId);
+        if (!oDef || oDef.domain !== "GROUND") continue;
+        const dx = e.x - other.x;
+        const dy = e.y - other.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 0.48 && d > 0.005) {
+          const w = (0.48 - d) * 0.9 * this.fixedDt;
+          sepX += (dx / d) * w;
+          sepY += (dy / d) * w;
+        }
+      }
+      if (fLen > 0.1) {
+        const fx = curDirX / fLen;
+        const fy = curDirY / fLen;
+        const backDot = sepX * fx + sepY * fy;
+        if (backDot < 0) {
+          sepX -= backDot * fx;
+          sepY -= backDot * fy;
+        }
+      }
+      const sepLen = Math.hypot(sepX, sepY);
+      const sepCap = 0.45 * speed * this.fixedDt;
+      if (sepLen > sepCap && sepLen > 1e-6) {
+        sepX = (sepX / sepLen) * sepCap;
+        sepY = (sepY / sepLen) * sepCap;
+      }
+      steerX += sepX;
+      steerY += sepY;
+
+      if (Math.abs(steerX) > 1e-5 || Math.abs(steerY) > 1e-5) {
+        if (this.isWalkablePoint(e.x + steerX, e.y + steerY)) {
+          e.x += steerX;
+          e.y += steerY;
+        } else if (this.isWalkablePoint(e.x + steerX, e.y)) {
+          e.x += steerX;
+        } else if (this.isWalkablePoint(e.x, e.y + steerY)) {
+          e.y += steerY;
         }
       }
     }
@@ -1149,6 +1336,7 @@ export class FrontierSimEngine {
       const jitterY = (this.rng.nextFloat() - 0.5) * 0.25;
       const x = sp.xOverride ?? rift.x + 0.5 + jitterX;
       const y = sp.yOverride ?? rift.y + 0.5 + jitterY;
+      const laneOffset = (this.rng.nextFloat() * 2 - 1) * 0.28;
       this.enemies.set(eid, {
         entityId: eid,
         enemyId: def.id,
@@ -1170,7 +1358,10 @@ export class FrontierSimEngine {
         attackCooldown: 0,
         empTriggered: [],
         snapTargetX: null,
-        snapTargetY: null
+        snapTargetY: null,
+        laneOffset,
+        engagedUnitId: null,
+        duelSlot: 0
       });
       emit({
         type: "ENEMY_SPAWNED",
@@ -1773,7 +1964,8 @@ export class FrontierSimEngine {
         maxHp,
         attackCooldown: 0,
         respawnTimer: 0,
-        engagedEnemyId: null
+        engagedEnemyId: null,
+        engagedEnemyIds: []
       });
     }
     return units;
@@ -1815,8 +2007,17 @@ export class FrontierSimEngine {
   }
 
   private recomputeFlowField(): void {
-    this.flowField = computeFlowField(this.map, this.getBlockedFloorCells());
+    this.blockedCellSet = this.getBlockedFloorCells();
+    this.flowField = computeFlowField(this.map, this.blockedCellSet);
     this.migrationTrails = traceMigrationTrails(this.map, this.flowField);
+  }
+
+  private isWalkablePoint(x: number, y: number): boolean {
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    if (cx < 0 || cx >= this.map.width || cy < 0 || cy >= this.map.height) return false;
+    if (!isWalkableTerrain(getTerrain(this.map, cx, cy))) return false;
+    return !this.blockedCellSet.has(cy * this.map.width + cx);
   }
 
   private getBlockedFloorCells(): Set<number> {

@@ -369,29 +369,135 @@ def build_contact_sheet(pack: dict) -> None:
     print(f"Wrote visual audit contact sheet: {CONTACT_PATH}")
 
 
+def pack_ground(raw_name: str, out_name: str) -> str:
+    src = Image.open(RAW / raw_name).convert("RGB")
+    sw, sh = src.size
+    # Crop 16:9 ground cleanly to exact 32:20 (1.6:1) aspect ratio
+    crop_w = min(sw, int(round(sh * 32 / 20)))
+    x0 = (sw - crop_w) // 2
+    cropped = src.crop((x0, 0, x0 + crop_w, sh))
+    final = cropped.resize((1536, 960), Image.Resampling.LANCZOS)
+    out_path = OUT / out_name
+    final.save(out_path, "WEBP", quality=88, method=6)
+    print(f"Packed {out_path.name} ({final.size[0]}x{final.size[1]}, {out_path.stat().st_size // 1024} KB)")
+    return sha256_file(out_path)
+
+
+def fit_rect_slot(sprite: Image.Image, w: int, h: int, fill_ratio: float = 0.94) -> Image.Image:
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sw, sh = sprite.size
+    if sw <= 1 and sh <= 1:
+        return out
+    max_w = max(1, int(round(w * fill_ratio)))
+    max_h = max(1, int(round(h * fill_ratio)))
+    scale = min(max_w / sw, max_h / sh)
+    nw = max(1, int(round(sw * scale)))
+    nh = max(1, int(round(sh * scale)))
+    resized = sprite.resize((nw, nh), Image.Resampling.LANCZOS)
+    ox = (w - nw) // 2
+    oy = (h - nh) // 2
+    out.alpha_composite(resized, (ox, oy))
+    return out
+
+
+def pack_biome_layers(raw_name: str, out_name: str, thresh: int = 230) -> tuple[dict, str]:
+    sheet = Image.open(RAW / raw_name)
+    # (name, col, row, slot_w, slot_h, fill_ratio)
+    specs = [
+        ("mesa_2x2", 0, 0, 256, 256, 0.96),
+        ("ridge_h", 1, 0, 256, 144, 0.96),
+        ("ridge_v", 2, 0, 144, 256, 0.96),
+        ("pillar_1x1", 0, 1, 144, 144, 0.94),
+        ("rim_pad", 1, 1, 144, 144, 0.94),
+        ("floor_decal", 2, 1, 144, 144, 0.94),
+    ]
+    total_w = sum(s[3] for s in specs)
+    max_h = max(s[4] for s in specs)
+    atlas = Image.new("RGBA", (total_w, max_h), (0, 0, 0, 0))
+    frames = {}
+    cur_x = 0
+    for name, col, row, sw, sh, fill in specs:
+        sp = extract_sprite_rgba(sheet, 3, 2, col, row, inset=8, thresh=thresh)
+        fitted = fit_rect_slot(sp, sw, sh, fill)
+        atlas.alpha_composite(fitted, (cur_x, 0))
+        frames[name] = {
+            "x": cur_x,
+            "y": 0,
+            "w": sw,
+            "h": sh,
+            "pivot": [0.5, 0.5, 1.0, 1.0],
+        }
+        cur_x += sw
+    out_path = OUT / out_name
+    atlas.save(out_path, "WEBP", quality=92, method=6)
+    print(f"Packed {out_path.name} ({atlas.size[0]}x{atlas.size[1]}, {out_path.stat().st_size // 1024} KB)")
+    return frames, sha256_file(out_path)
+
+
+def build_layers_contact_sheet(pack: dict) -> None:
+    """Render all 3 biome modular layer packs onto contrasting grounds to verify zero white halos."""
+    bg = Image.new("RGBA", (1180, 660), (42, 34, 38, 255))
+    d = ImageDraw.Draw(bg)
+    y = 14
+    for biome, atlas_name in pack["atlases"]["biomeLayers"].items():
+        img = Image.open(OUT / atlas_name).convert("RGBA")
+        # Contrasting backdrop per biome
+        row_col = (98, 62, 44, 255) if biome == "rust_basalt" else (64, 98, 128, 255) if biome == "cryo_moon" else (34, 28, 52, 255)
+        d.rectangle([10, y, 1170, y + 196], fill=row_col)
+        d.text((16, y + 4), biome, fill=(255, 240, 220, 255))
+        x = 16
+        for name, f in pack["biomeLayerFrames"][biome].items():
+            crop = img.crop((f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]))
+            scale = min(150 / f["w"], 150 / f["h"])
+            tw = max(1, int(round(f["w"] * scale)))
+            th = max(1, int(round(f["h"] * scale)))
+            crop = crop.resize((tw, th), Image.Resampling.LANCZOS)
+            bg.alpha_composite(crop, (x, y + 24 + (150 - th) // 2))
+            d.text((x + 4, y + 178), name, fill=(255, 240, 220, 255))
+            x += max(168, tw + 24)
+        y += 212
+    path = Path("/tmp/fc_layers_contact_sheet.png")
+    bg.convert("RGB").save(path)
+    print(f"Wrote layers audit contact sheet: {path}")
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    basin1_hash = pack_basin("basin_master.jpg", "sector1_basin.webp")
-    basin2_hash = pack_basin("cryo_basin_master.jpg", "sector2_cryo_basin.webp")
-    basin3_hash = pack_basin("spore_basin_master.jpg", "sector3_spore_basin.webp")
+    ground_rust_hash = pack_ground("ground_rust.jpg", "ground_rust.webp")
+    ground_cryo_hash = pack_ground("ground_cryo.jpg", "ground_cryo.webp")
+    ground_spore_hash = pack_ground("ground_spore.jpg", "ground_spore.webp")
+
+    rust_layer_frames, layers_rust_hash = pack_biome_layers("layers_rust.jpg", "layers_rust.webp", thresh=228)
+    cryo_layer_frames, layers_cryo_hash = pack_biome_layers("layers_cryo.jpg", "layers_cryo.webp", thresh=236)
+    spore_layer_frames, layers_spore_hash = pack_biome_layers("layers_spore.jpg", "layers_spore.webp", thresh=230)
+
     terrain_frames, terrain_hash = pack_terrain_props()
     base_frames, base_hash = pack_structures_bases()
     barrel_frames, barrel_hash = pack_turret_barrels()
     unit_frames, unit_hash = pack_units_atlas()
 
     asset_pack = {
-        "schemaVersion": "1.2.0",
+        "schemaVersion": "1.3.0",
         "atlases": {
-            "basin": "sector1_basin.webp",
-            "basins": {
-                "rust_basalt": "sector1_basin.webp",
-                "cryo_moon": "sector2_cryo_basin.webp",
-                "spore_abyss": "sector3_spore_basin.webp",
+            "grounds": {
+                "rust_basalt": "ground_rust.webp",
+                "cryo_moon": "ground_cryo.webp",
+                "spore_abyss": "ground_spore.webp",
+            },
+            "biomeLayers": {
+                "rust_basalt": "layers_rust.webp",
+                "cryo_moon": "layers_cryo.webp",
+                "spore_abyss": "layers_spore.webp",
             },
             "terrain": "terrain_props.webp",
             "bases": "structures_bases.webp",
             "barrels": "structures_barrels.webp",
             "units": "units_enemies.webp",
+        },
+        "biomeLayerFrames": {
+            "rust_basalt": rust_layer_frames,
+            "cryo_moon": cryo_layer_frames,
+            "spore_abyss": spore_layer_frames,
         },
         "terrainFrames": terrain_frames,
         "baseFrames": base_frames,
@@ -401,12 +507,15 @@ def main() -> None:
     (OUT / "asset-pack.json").write_text(json.dumps(asset_pack, indent=2) + "\n", encoding="utf-8")
 
     manifest = {
-        "version": "1.2.0",
+        "version": "1.3.0",
         "assetPack": "asset-pack.json",
         "atlas_hashes": {
-            "sector1_basin.webp": basin1_hash,
-            "sector2_cryo_basin.webp": basin2_hash,
-            "sector3_spore_basin.webp": basin3_hash,
+            "ground_rust.webp": ground_rust_hash,
+            "ground_cryo.webp": ground_cryo_hash,
+            "ground_spore.webp": ground_spore_hash,
+            "layers_rust.webp": layers_rust_hash,
+            "layers_cryo.webp": layers_cryo_hash,
+            "layers_spore.webp": layers_spore_hash,
             "terrain_props.webp": terrain_hash,
             "structures_bases.webp": base_hash,
             "structures_barrels.webp": barrel_hash,
@@ -415,7 +524,8 @@ def main() -> None:
     }
     (OUT / "game_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     build_contact_sheet(asset_pack)
-    print("DONE packing all 7 Nano Banana 3 WebP atlases (3 biomes + 4 sprite sheets).")
+    build_layers_contact_sheet(asset_pack)
+    print("DONE packing all 10 Nano Banana 3 WebP atlases (3 grounds + 3 layer packs + 4 sprite sheets).")
 
 
 if __name__ == "__main__":

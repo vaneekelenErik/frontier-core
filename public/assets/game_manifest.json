@@ -1,10 +1,13 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "assetPack": "asset-pack.json",
   "atlas_hashes": {
-    "sector1_basin.webp": "0ada01f0c011b4b0b793d5c8ed4cb36e7f0bc8bd43ecbc50990498331b7265a1",
-    "sector2_cryo_basin.webp": "9a2e9e166862a7a2c997f91132f6b11e9dab6341d51009ee1db545226f7f474c",
-    "sector3_spore_basin.webp": "3279d7d9834ade49d212e14597a2549d71efb6a80178399782549fc7973112cb",
+    "ground_rust.webp": "9bd06c5aed4f9e385bc14482efce55ffd371e51501e297e212742aa99808f0e2",
+    "ground_cryo.webp": "b39ff6566e1acdf77f37886979e88ca9b46bf534ea9c0f35d22c20aa23bdcc1f",
+    "ground_spore.webp": "05352b4714dd78ee0af5bb75d0fc5e0250e151b02243c79f3506e55a062c68c9",
+    "layers_rust.webp": "fbb0895c297ce1e15fdc4f50ec458bc8b261574084779f93cc5c8b23e5fd5c1d",
+    "layers_cryo.webp": "d124f4febcfbbe005cc1932e462cf291c6a2589cd9967eaed9f37385b436dd2f",
+    "layers_spore.webp": "9760f6e622a9bc54d645ae4c5b9e401fb8582e7cbb70c3f511cc8b60065214bc",
     "terrain_props.webp": "fd6551b0ca9fe40ef7be3b26c0b847b517097e940d3acf1a96e89a84b5c4fdef",
     "structures_bases.webp": "665a289ceb419e0f952bca7115af39a7dbd64bb85b4fbf2bf9f63e76d7f6c834",
     "structures_barrels.webp": "489a7128c5a723b5604a77ac618359ebb657562bd9dcaf787ee70bbbc96a40be",

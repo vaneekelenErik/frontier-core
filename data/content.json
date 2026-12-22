@@ -532,20 +532,20 @@
         "##########.....#######.......S##",
         "#########RG.#R########........##",
         "#####R###R........###R..GRR#####",
-        "###....T.#........R......#######",
-        "###......#####RR.........#######",
-        "###..#R..#######.........#######",
-        "##R..R#..R####.......R##########",
-        "#S...##..#R#...CC....###G#######",
-        "#....#R..##R...CC........###..S#",
-        "#....##..................#R#...#",
-        "#######......####..#RR...#R#...#",
-        "#######.#R####RR#..###.........#",
-        "#######.###........R##.........#",
-        "#######T###........G#####R######",
-        "##########R..#R#################",
-        "###########......###############",
-        "###########....S.###############",
+        "###....T..........R......##...##",
+        "###....R.#####RR.........##...##",
+        "###..#R..#####R...............##",
+        "##R..##..R####.....R.R####....##",
+        "#S...##........CC....###G#....##",
+        "#....#R..#.R...CC........#....S#",
+        "#....##..#...............#R....#",
+        "###......##..#RR#..R#R.........#",
+        "###..##.R....####..##..........#",
+        "###..##..............R.........#",
+        "###....T...........G#####R#...##",
+        "###..R...R...##R####..##......##",
+        "##########...##.....############",
+        "##########.....S....############",
         "################################"
       ],
       "coreCells": [
@@ -647,7 +647,7 @@
           "creditBonus": 45
         }
       ],
-      "startingCredits": 300,
+      "startingCredits": 373,
       "coreLives": 20,
       "towerCoverageFraction": 0.65,
       "techDraftWaves": [
@@ -658,7 +658,7 @@
       "waves": [
         {
           "wave": 1,
-          "stipendCredits": 115,
+          "stipendCredits": 123,
           "groups": [
             {
               "riftId": "rift_west",
@@ -671,7 +671,7 @@
         },
         {
           "wave": 2,
-          "stipendCredits": 275,
+          "stipendCredits": 279,
           "groups": [
             {
               "riftId": "rift_west",
@@ -684,7 +684,7 @@
         },
         {
           "wave": 3,
-          "stipendCredits": 170,
+          "stipendCredits": 191,
           "groups": [
             {
               "riftId": "rift_west",
@@ -704,7 +704,7 @@
         },
         {
           "wave": 4,
-          "stipendCredits": 250,
+          "stipendCredits": 298,
           "groups": [
             {
               "riftId": "rift_west",
@@ -724,7 +724,7 @@
         },
         {
           "wave": 5,
-          "stipendCredits": 25,
+          "stipendCredits": 0,
           "groups": [
             {
               "riftId": "rift_east",
@@ -751,7 +751,7 @@
         },
         {
           "wave": 6,
-          "stipendCredits": 25,
+          "stipendCredits": 5,
           "groups": [
             {
               "riftId": "rift_east",
@@ -778,7 +778,7 @@
         },
         {
           "wave": 7,
-          "stipendCredits": 450,
+          "stipendCredits": 616,
           "groups": [
             {
               "riftId": "rift_south",
@@ -805,7 +805,7 @@
         },
         {
           "wave": 8,
-          "stipendCredits": 280,
+          "stipendCredits": 303,
           "groups": [
             {
               "riftId": "rift_west",
@@ -839,7 +839,7 @@
         },
         {
           "wave": 9,
-          "stipendCredits": 495,
+          "stipendCredits": 505,
           "groups": [
             {
               "riftId": "rift_northeast",
@@ -880,7 +880,7 @@
         },
         {
           "wave": 10,
-          "stipendCredits": 25,
+          "stipendCredits": 0,
           "groups": [
             {
               "riftId": "rift_west",
@@ -921,7 +921,7 @@
         },
         {
           "wave": 11,
-          "stipendCredits": 155,
+          "stipendCredits": 368,
           "groups": [
             {
               "riftId": "rift_north",
@@ -962,7 +962,7 @@
         },
         {
           "wave": 12,
-          "stipendCredits": 300,
+          "stipendCredits": 100,
           "groups": [
             {
               "riftId": "rift_west",
@@ -1011,24 +1011,24 @@
       "height": 20,
       "grid": [
         "################################",
-        "###############.S.....##########",
-        "##############R.......##########",
-        "###R############R##G..##########",
-        "#.....R.T###R.........######R###",
-        "#S.......####.........####.....#",
-        "#......######...#R#R####R.....S#",
-        "####...##...R...####...##......#",
-        "####...R#..............##...####",
-        "####...........CC......##...####",
-        "####...........CC.#R......G.####",
-        "#####R....R.................####",
-        "######........###......R########",
-        "######G.......#R##R#.......#####",
-        "####R#...R####............T#####",
-        "##.......R####.........#########",
-        "##S......#####.G.R##############",
-        "##......######.......###########",
-        "##############.....S.###########",
+        "##............R.S.............##",
+        "#....##R.......#.......R##.....#",
+        "#....##........#........##.....#",
+        "#...R..T...#######..G....R..R..#",
+        "#S...........#####.............#",
+        "#........##R......R##.........S#",
+        "#........##........##..........#",
+        "#..R..#.................#..R...#",
+        "#.....#........CC.......#......#",
+        "#.....#..R.....CC.....R.#..G...#",
+        "#..##.....................##...#",
+        "#..##R...##R..####..R##...##...#",
+        "#........##...####...##...R....#",
+        "#...G...................T..G...#",
+        "#..##R......##..##......R##....#",
+        "#..S........##..##.............#",
+        "#............R..R..............#",
+        "##.................S..........##",
         "################################"
       ],
       "coreCells": [
@@ -1081,7 +1081,7 @@
         {
           "id": "cryo_southwest",
           "name": "Southwest Crevasse",
-          "x": 2,
+          "x": 3,
           "y": 16,
           "wakeWave": 9
         }
@@ -1089,29 +1089,29 @@
       "geysers": [
         {
           "id": "cryo_geyser_north",
-          "x": 19,
-          "y": 3,
+          "x": 20,
+          "y": 4,
           "linkedRiftId": "cryo_north",
           "earlyWakeDeltaWaves": 1
         },
         {
           "id": "cryo_geyser_east",
-          "x": 26,
+          "x": 27,
           "y": 10,
           "linkedRiftId": "cryo_east",
           "earlyWakeDeltaWaves": 2
         },
         {
           "id": "cryo_geyser_south",
-          "x": 15,
-          "y": 16,
+          "x": 4,
+          "y": 14,
           "linkedRiftId": "cryo_south",
           "earlyWakeDeltaWaves": 2
         },
         {
           "id": "cryo_geyser_sw",
-          "x": 6,
-          "y": 13,
+          "x": 27,
+          "y": 14,
           "linkedRiftId": "cryo_southwest",
           "earlyWakeDeltaWaves": 2
         }
@@ -1119,18 +1119,18 @@
       "techPods": [
         {
           "id": "cryo_pod_nw",
-          "x": 8,
+          "x": 7,
           "y": 4,
           "creditBonus": 50
         },
         {
           "id": "cryo_pod_se",
-          "x": 26,
+          "x": 24,
           "y": 14,
           "creditBonus": 50
         }
       ],
-      "startingCredits": 410,
+      "startingCredits": 405,
       "coreLives": 20,
       "towerCoverageFraction": 0.65,
       "techDraftWaves": [
@@ -1141,7 +1141,7 @@
       "waves": [
         {
           "wave": 1,
-          "stipendCredits": 270,
+          "stipendCredits": 276,
           "groups": [
             {
               "riftId": "cryo_west",
@@ -1154,7 +1154,7 @@
         },
         {
           "wave": 2,
-          "stipendCredits": 295,
+          "stipendCredits": 209,
           "groups": [
             {
               "riftId": "cryo_west",
@@ -1167,7 +1167,7 @@
         },
         {
           "wave": 3,
-          "stipendCredits": 410,
+          "stipendCredits": 402,
           "groups": [
             {
               "riftId": "cryo_west",
@@ -1187,7 +1187,7 @@
         },
         {
           "wave": 4,
-          "stipendCredits": 25,
+          "stipendCredits": 0,
           "groups": [
             {
               "riftId": "cryo_west",
@@ -1214,7 +1214,7 @@
         },
         {
           "wave": 5,
-          "stipendCredits": 25,
+          "stipendCredits": 0,
           "groups": [
             {
               "riftId": "cryo_east",
@@ -1248,7 +1248,7 @@
         },
         {
           "wave": 6,
-          "stipendCredits": 240,
+          "stipendCredits": 503,
           "groups": [
             {
               "riftId": "cryo_east",
@@ -1275,7 +1275,7 @@
         },
         {
           "wave": 7,
-          "stipendCredits": 690,
+          "stipendCredits": 1029,
           "groups": [
             {
               "riftId": "cryo_south",
@@ -1302,7 +1302,7 @@
         },
         {
           "wave": 8,
-          "stipendCredits": 820,
+          "stipendCredits": 550,
           "groups": [
             {
               "riftId": "cryo_west",
@@ -1336,7 +1336,7 @@
         },
         {
           "wave": 9,
-          "stipendCredits": 425,
+          "stipendCredits": 526,
           "groups": [
             {
               "riftId": "cryo_southwest",
@@ -1377,7 +1377,7 @@
         },
         {
           "wave": 10,
-          "stipendCredits": 340,
+          "stipendCredits": 526,
           "groups": [
             {
               "riftId": "cryo_west",
@@ -1418,7 +1418,7 @@
         },
         {
           "wave": 11,
-          "stipendCredits": 45,
+          "stipendCredits": 0,
           "groups": [
             {
               "riftId": "cryo_north",
@@ -1459,7 +1459,7 @@
         },
         {
           "wave": 12,
-          "stipendCredits": 320,
+          "stipendCredits": 100,
           "groups": [
             {
               "riftId": "cryo_west",
@@ -1515,24 +1515,24 @@
       "height": 20,
       "grid": [
         "################################",
-        "######...R..##########.......###",
-        "######.S.....########......S.###",
-        "######.......R#######........###",
-        "########RG......####R..GR#R#####",
-        "######R###......R#......########",
-        "###.......R#R#..R..........#####",
-        "###.......####..#...R##...T#####",
-        "##R...##..R###......############",
-        "#.....##..##...CC..R########R###",
-        "#S....##..##...CC.......###....#",
-        "#....R##................#R#...S#",
-        "########.....####..#R...###....#",
-        "#####....##.##R##..##....G.....#",
-        "#####.T..#......#..R#..........#",
-        "#########R..G...#..######R######",
-        "##########...###.R##############",
-        "##########.......###############",
-        "###########....S.###############",
+        "##.....R..##........##..R.....##",
+        "#......S..##........##.....S...#",
+        "#...R.......G..##..G.......R...#",
+        "#..............##..............#",
+        "#..##R..R##..........##R..R##..#",
+        "#..##....##..........##....##..#",
+        "#..R...#.................T..R..#",
+        "#......###R...R##R....###......#",
+        "#..............CC..............#",
+        "#S.............CC.............S#",
+        "#....R..##.....R......##..R....#",
+        "#..##...##..##....##..##...##..#",
+        "#..##.......##.##.##..G....##..#",
+        "#...T.R.....R..##..R.....R.....#",
+        "#........##....##....##........#",
+        "#...G....##...R##R...##...R....#",
+        "#..............................#",
+        "##.............S..............##",
         "################################"
       ],
       "coreCells": [
@@ -1586,36 +1586,36 @@
           "id": "abyss_east",
           "name": "East Biolume Trench",
           "x": 30,
-          "y": 11,
+          "y": 10,
           "wakeWave": 9
         }
       ],
       "geysers": [
         {
           "id": "abyss_geyser_nw",
-          "x": 9,
-          "y": 4,
+          "x": 12,
+          "y": 3,
           "linkedRiftId": "abyss_northwest",
           "earlyWakeDeltaWaves": 2
         },
         {
           "id": "abyss_geyser_ne",
-          "x": 23,
-          "y": 4,
+          "x": 19,
+          "y": 3,
           "linkedRiftId": "abyss_northeast",
           "earlyWakeDeltaWaves": 1
         },
         {
           "id": "abyss_geyser_east",
-          "x": 25,
+          "x": 22,
           "y": 13,
           "linkedRiftId": "abyss_east",
           "earlyWakeDeltaWaves": 2
         },
         {
           "id": "abyss_geyser_south",
-          "x": 12,
-          "y": 15,
+          "x": 4,
+          "y": 16,
           "linkedRiftId": "abyss_south",
           "earlyWakeDeltaWaves": 1
         }
@@ -1623,18 +1623,18 @@
       "techPods": [
         {
           "id": "abyss_pod_sw",
-          "x": 6,
+          "x": 4,
           "y": 14,
           "creditBonus": 60
         },
         {
           "id": "abyss_pod_e",
-          "x": 26,
+          "x": 25,
           "y": 7,
           "creditBonus": 60
         }
       ],
-      "startingCredits": 330,
+      "startingCredits": 521,
       "coreLives": 20,
       "towerCoverageFraction": 0.65,
       "techDraftWaves": [
@@ -1645,7 +1645,7 @@
       "waves": [
         {
           "wave": 1,
-          "stipendCredits": 245,
+          "stipendCredits": 341,
           "groups": [
             {
               "riftId": "abyss_west",
@@ -1658,7 +1658,7 @@
         },
         {
           "wave": 2,
-          "stipendCredits": 75,
+          "stipendCredits": 0,
           "groups": [
             {
               "riftId": "abyss_west",
@@ -1678,7 +1678,7 @@
         },
         {
           "wave": 3,
-          "stipendCredits": 275,
+          "stipendCredits": 316,
           "groups": [
             {
               "riftId": "abyss_west",
@@ -1698,7 +1698,7 @@
         },
         {
           "wave": 4,
-          "stipendCredits": 425,
+          "stipendCredits": 667,
           "groups": [
             {
               "riftId": "abyss_west",
@@ -1718,7 +1718,7 @@
         },
         {
           "wave": 5,
-          "stipendCredits": 30,
+          "stipendCredits": 0,
           "groups": [
             {
               "riftId": "abyss_south",
@@ -1759,7 +1759,7 @@
         },
         {
           "wave": 6,
-          "stipendCredits": 275,
+          "stipendCredits": 363,
           "groups": [
             {
               "riftId": "abyss_south",
@@ -1786,7 +1786,7 @@
         },
         {
           "wave": 7,
-          "stipendCredits": 960,
+          "stipendCredits": 1028,
           "groups": [
             {
               "riftId": "abyss_northwest",
@@ -1813,7 +1813,7 @@
         },
         {
           "wave": 8,
-          "stipendCredits": 445,
+          "stipendCredits": 603,
           "groups": [
             {
               "riftId": "abyss_west",
@@ -1847,7 +1847,7 @@
         },
         {
           "wave": 9,
-          "stipendCredits": 460,
+          "stipendCredits": 744,
           "groups": [
             {
               "riftId": "abyss_east",
@@ -1888,7 +1888,7 @@
         },
         {
           "wave": 10,
-          "stipendCredits": 400,
+          "stipendCredits": 418,
           "groups": [
             {
               "riftId": "abyss_west",
@@ -1929,7 +1929,7 @@
         },
         {
           "wave": 11,
-          "stipendCredits": 340,
+          "stipendCredits": 1484,
           "groups": [
             {
               "riftId": "abyss_northeast",
@@ -1977,7 +1977,7 @@
         },
         {
           "wave": 12,
-          "stipendCredits": 320,
+          "stipendCredits": 100,
           "groups": [
             {
               "riftId": "abyss_west",

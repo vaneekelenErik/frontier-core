@@ -1,16 +1,244 @@
 {
-  "schemaVersion": "1.2.0",
+  "schemaVersion": "1.3.0",
   "atlases": {
-    "basin": "sector1_basin.webp",
-    "basins": {
-      "rust_basalt": "sector1_basin.webp",
-      "cryo_moon": "sector2_cryo_basin.webp",
-      "spore_abyss": "sector3_spore_basin.webp"
+    "grounds": {
+      "rust_basalt": "ground_rust.webp",
+      "cryo_moon": "ground_cryo.webp",
+      "spore_abyss": "ground_spore.webp"
+    },
+    "biomeLayers": {
+      "rust_basalt": "layers_rust.webp",
+      "cryo_moon": "layers_cryo.webp",
+      "spore_abyss": "layers_spore.webp"
     },
     "terrain": "terrain_props.webp",
     "bases": "structures_bases.webp",
     "barrels": "structures_barrels.webp",
     "units": "units_enemies.webp"
+  },
+  "biomeLayerFrames": {
+    "rust_basalt": {
+      "mesa_2x2": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "ridge_h": {
+        "x": 256,
+        "y": 0,
+        "w": 256,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "ridge_v": {
+        "x": 512,
+        "y": 0,
+        "w": 144,
+        "h": 256,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "pillar_1x1": {
+        "x": 656,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "rim_pad": {
+        "x": 800,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "floor_decal": {
+        "x": 944,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "cryo_moon": {
+      "mesa_2x2": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "ridge_h": {
+        "x": 256,
+        "y": 0,
+        "w": 256,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "ridge_v": {
+        "x": 512,
+        "y": 0,
+        "w": 144,
+        "h": 256,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "pillar_1x1": {
+        "x": 656,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "rim_pad": {
+        "x": 800,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "floor_decal": {
+        "x": 944,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "spore_abyss": {
+      "mesa_2x2": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "ridge_h": {
+        "x": 256,
+        "y": 0,
+        "w": 256,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "ridge_v": {
+        "x": 512,
+        "y": 0,
+        "w": 144,
+        "h": 256,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "pillar_1x1": {
+        "x": 656,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "rim_pad": {
+        "x": 800,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      },
+      "floor_decal": {
+        "x": 944,
+        "y": 0,
+        "w": 144,
+        "h": 144,
+        "pivot": [
+          0.5,
+          0.5,
+          1.0,
+          1.0
+        ]
+      }
+    }
   },
   "terrainFrames": {
     "core": {

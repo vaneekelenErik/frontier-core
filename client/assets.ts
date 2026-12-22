@@ -9,13 +9,14 @@ interface GameManifest {
 interface AssetPackJson {
   schemaVersion: string;
   atlases: {
-    basin?: string;
-    basins?: Record<string, string>;
+    grounds?: Record<string, string>;
+    biomeLayers?: Record<string, string>;
     terrain: string;
     bases: string;
     barrels: string;
     units: string;
   };
+  biomeLayerFrames?: Record<string, Record<string, SpriteRect>>;
   terrainFrames: Record<string, SpriteRect>;
   baseFrames: Record<string, SpriteRect>;
   barrelFrames: Record<string, SpriteRect>;
@@ -90,12 +91,14 @@ export async function loadAssetManager(initialBiome: string): Promise<AssetManag
       return hash ? `./assets/${filename}?v=${hash.slice(0, 16)}` : `./assets/${filename}`;
     };
 
-    const basinFileFor = (biome: string): string | undefined =>
-      packJson.atlases.basins?.[biome] ?? packJson.atlases.basin;
+    const groundFileFor = (biome: string): string | undefined => packJson.atlases.grounds?.[biome];
+    const layerFileFor = (biome: string): string | undefined => packJson.atlases.biomeLayers?.[biome];
 
-    const initialBasinFile = basinFileFor(initialBiome);
-    const [basin, terrain, bases, barrels, units] = await Promise.all([
-      initialBasinFile ? fetchBitmap(urlFor(initialBasinFile)) : Promise.resolve(null),
+    const initialGroundFile = groundFileFor(initialBiome);
+    const initialLayerFile = layerFileFor(initialBiome);
+    const [ground, biomeLayer, terrain, bases, barrels, units] = await Promise.all([
+      initialGroundFile ? fetchBitmap(urlFor(initialGroundFile)) : Promise.resolve(null),
+      initialLayerFile ? fetchBitmap(urlFor(initialLayerFile)) : Promise.resolve(null),
       fetchBitmap(urlFor(packJson.atlases.terrain)),
       fetchBitmap(urlFor(packJson.atlases.bases)),
       fetchBitmap(urlFor(packJson.atlases.barrels)),
@@ -103,7 +106,9 @@ export async function loadAssetManager(initialBiome: string): Promise<AssetManag
     ]);
 
     const loadedPack: LoadedAssetPack = {
-      basin,
+      ground,
+      biomeLayer,
+      biomeLayerFrames: packJson.biomeLayerFrames?.[initialBiome] ?? null,
       terrain,
       bases,
       barrels,
@@ -121,15 +126,23 @@ export async function loadAssetManager(initialBiome: string): Promise<AssetManag
       pack: loadedPack,
       activeBiome: initialBiome,
       async switchBiome(biome: string): Promise<void> {
-        if (mgr.activeBiome === biome && loadedPack.basin) return;
-        const file = basinFileFor(biome);
-        if (!file) return;
-        const nextBasin = await fetchBitmap(urlFor(file));
-        const prevBasin = loadedPack.basin;
-        loadedPack.basin = nextBasin;
+        if (mgr.activeBiome === biome && loadedPack.ground && loadedPack.biomeLayer) return;
+        const gFile = groundFileFor(biome);
+        const lFile = layerFileFor(biome);
+        if (!gFile || !lFile) return;
+        const [nextGround, nextLayer] = await Promise.all([
+          fetchBitmap(urlFor(gFile)),
+          fetchBitmap(urlFor(lFile))
+        ]);
+        const prevGround = loadedPack.ground;
+        const prevLayer = loadedPack.biomeLayer;
+        loadedPack.ground = nextGround;
+        loadedPack.biomeLayer = nextLayer;
+        loadedPack.biomeLayerFrames = packJson.biomeLayerFrames?.[biome] ?? null;
         mgr.activeBiome = biome;
         // Release previous biome GPU memory explicitly
-        prevBasin?.close();
+        prevGround?.close();
+        prevLayer?.close();
       },
       getStructureIcon(structureId: string): string | null {
         const cached = structureIcons.get(structureId);

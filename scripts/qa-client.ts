@@ -66,14 +66,14 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "rust_basalt",
     width: 1280,
     height: 720,
-    screenshotPath: "/tmp/fc_v12_sector1.png",
+    screenshotPath: "/tmp/fc_v13_sector1.png",
     fuseCells: [
       { x: 12, y: 9 },
       { x: 13, y: 9 }
     ],
     extraPlacements: [
       { x: 14, y: 6, structureId: "seismic_mortar" },
-      { x: 16, y: 7, structureId: "vanguard_drop_pod" }
+      { x: 12, y: 11, structureId: "vanguard_drop_pod" }
     ],
     checkModals: true
   },
@@ -83,12 +83,15 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "cryo_moon",
     width: 1280,
     height: 720,
-    screenshotPath: "/tmp/fc_v12_sector2.png",
+    screenshotPath: "/tmp/fc_v13_sector2.png",
     fuseCells: [
-      { x: 12, y: 7 },
-      { x: 17, y: 6 }
+      { x: 12, y: 6 },
+      { x: 13, y: 6 }
     ],
-    extraPlacements: [{ x: 19, y: 10, structureId: "cryo_grav_emitter" }]
+    extraPlacements: [
+      { x: 18, y: 6, structureId: "cryo_grav_emitter" },
+      { x: 14, y: 6, structureId: "vanguard_drop_pod" }
+    ]
   },
   {
     label: "sector3-spore",
@@ -96,12 +99,15 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "spore_abyss",
     width: 1280,
     height: 720,
-    screenshotPath: "/tmp/fc_v12_sector3.png",
+    screenshotPath: "/tmp/fc_v13_sector3.png",
     fuseCells: [
-      { x: 12, y: 6 },
-      { x: 16, y: 6 }
+      { x: 14, y: 8 },
+      { x: 17, y: 8 }
     ],
-    extraPlacements: [{ x: 14, y: 6, structureId: "relay_pylon" }]
+    extraPlacements: [
+      { x: 14, y: 6, structureId: "relay_pylon" },
+      { x: 13, y: 6, structureId: "vanguard_drop_pod" }
+    ]
   },
   {
     label: "mobile-landscape",
@@ -109,7 +115,7 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "rust_basalt",
     width: 844,
     height: 390,
-    screenshotPath: "/tmp/fc_v12_mobile.png",
+    screenshotPath: "/tmp/fc_v13_mobile.png",
     fuseCells: [
       { x: 12, y: 9 },
       { x: 13, y: 9 }
