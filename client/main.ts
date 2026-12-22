@@ -160,6 +160,7 @@ const hudLives = document.getElementById("hud-lives")!;
 const hudGrid = document.getElementById("hud-grid")!;
 const btnSectors = document.getElementById("btn-sectors") as HTMLButtonElement;
 const btnCodex = document.getElementById("btn-codex") as HTMLButtonElement;
+const btnCam = document.getElementById("btn-cam") as HTMLButtonElement;
 const btnStartWave = document.getElementById("btn-start-wave") as HTMLButtonElement;
 const btnThumper = document.getElementById("btn-thumper") as HTMLButtonElement;
 const btnPause = document.getElementById("btn-pause") as HTMLButtonElement;
@@ -421,7 +422,9 @@ async function loadSector(mapId: string): Promise<void> {
     currSnap = prevSnap;
     fxList.length = 0;
     renderer.resetFx();
-    camera.fitToBasin();
+    camera.fitTactical();
+    btnCam.textContent = "VIEW";
+    btnCam.classList.remove("active");
     interaction.selectedEntityId = null;
     interaction.selectedBuildId = "relay_pylon";
     interaction.dragFuseSourceId = null;
@@ -840,6 +843,12 @@ btnCodex.addEventListener("click", () => {
   renderCodexBody();
   codexModal.classList.remove("hidden");
 });
+btnCam.addEventListener("click", () => {
+  const overview = camera.toggleOverview();
+  btnCam.textContent = overview ? "MAP" : "VIEW";
+  btnCam.classList.toggle("active", overview);
+  showToast(overview ? "Full Basin Overview [F]" : "Tactical Camera [F]");
+});
 codexClose.addEventListener("click", () => codexModal.classList.add("hidden"));
 codexModal.addEventListener("click", (e) => {
   if (e.target === codexModal) codexModal.classList.add("hidden");
@@ -956,6 +965,13 @@ window.addEventListener("keydown", (e) => {
     enqueue({ tick: currSnap.tick, type: "CAST_OVERDRIVE" });
     return;
   }
+  if (e.key === "f" || e.key === "F") {
+    const overview = camera.toggleOverview();
+    btnCam.textContent = overview ? "MAP" : "VIEW";
+    btnCam.classList.toggle("active", overview);
+    showToast(overview ? "Full Basin Overview [F]" : "Tactical Camera [F]");
+    return;
+  }
   if (e.key === "Escape") {
     sectorsModal.classList.add("hidden");
     codexModal.classList.add("hidden");
@@ -974,7 +990,9 @@ window.addEventListener("keydown", (e) => {
 
 function resize(): void {
   camera.resize(window.innerWidth, window.innerHeight);
-  camera.fitToBasin();
+  camera.fitTactical();
+  btnCam.textContent = "VIEW";
+  btnCam.classList.remove("active");
 }
 window.addEventListener("resize", resize);
 

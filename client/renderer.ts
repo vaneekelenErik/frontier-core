@@ -19,18 +19,36 @@ export interface SpriteRect {
 }
 
 export interface LoadedAssetPack {
-  ground: ImageBitmap | null;
-  biomeLayer: ImageBitmap | null;
-  biomeLayerFrames: Record<string, SpriteRect> | null;
+  world: ImageBitmap | null;
+  landmarks: ImageBitmap;
   terrain: ImageBitmap;
   bases: ImageBitmap;
   barrels: ImageBitmap;
   units: ImageBitmap;
+  landmarkFrames: Record<string, SpriteRect>;
   terrainFrames: Record<string, SpriteRect>;
   baseFrames: Record<string, SpriteRect>;
   barrelFrames: Record<string, SpriteRect>;
   unitFrames: Record<string, { frames: SpriteRect[]; frameCount: number }>;
 }
+
+const BIOME_LANDMARKS: Record<
+  string,
+  Array<{ key: string; cx: number; cy: number; scale: number }>
+> = {
+  rust_basalt: [
+    { key: "cargo_wreck", cx: 11.4, cy: 7.45, scale: 2.3 },
+    { key: "antenna_mast", cx: 23.0, cy: 8.85, scale: 2.15 }
+  ],
+  cryo_moon: [
+    { key: "frozen_rover", cx: 15.5, cy: 4.8, scale: 2.25 },
+    { key: "crystal_cluster", cx: 20.0, cy: 6.85, scale: 2.15 }
+  ],
+  spore_abyss: [
+    { key: "fungal_tree", cx: 16.0, cy: 3.75, scale: 2.35 },
+    { key: "xeno_ribs", cx: 9.0, cy: 11.85, scale: 2.25 }
+  ]
+};
 
 export interface RenderFxItem {
   kind: CombatEffectTelemetry["kind"];
@@ -128,10 +146,6 @@ export class FrontierRenderer {
   private readonly powerMaskCtx: CanvasRenderingContext2D;
   private readonly fogCanvas: HTMLCanvasElement;
   private readonly fogCtx: CanvasRenderingContext2D;
-  private readonly basinCanvas: HTMLCanvasElement;
-  private readonly basinCtx: CanvasRenderingContext2D;
-  private basinCacheKey = "";
-  private assetPackVersion = 0;
   private readonly fxRng = new FxRng(0xca11ab1e);
   private assetPack: LoadedAssetPack | null = null;
   private readonly aimAngles = new Map<number, number>();
@@ -167,19 +181,10 @@ export class FrontierRenderer {
     const fc = this.fogCanvas.getContext("2d");
     if (!fc) throw new Error("Fog context unavailable");
     this.fogCtx = fc;
-
-    this.basinCanvas = document.createElement("canvas");
-    this.basinCanvas.width = 1536;
-    this.basinCanvas.height = 960;
-    const bc = this.basinCanvas.getContext("2d");
-    if (!bc) throw new Error("Basin compositor context unavailable");
-    this.basinCtx = bc;
   }
 
   setAssetPack(pack: LoadedAssetPack | null): void {
     this.assetPack = pack;
-    this.assetPackVersion++;
-    this.basinCacheKey = "";
   }
 
   hasAssetPack(): boolean {
@@ -541,219 +546,36 @@ export class FrontierRenderer {
     ctx.restore();
   }
 
-  private getCompositedBasinCanvas(
-    map: ReturnType<FrontierSimEngine["getMap"]>,
-    ap: LoadedAssetPack | null
-  ): HTMLCanvasElement | null {
-    if (!ap?.ground || !ap.biomeLayer || !ap.biomeLayerFrames) return null;
-    const key = `${map.id}:${map.biome}:${this.assetPackVersion}:${ap.biomeLayerFrames["mesa_2x2"]?.x ?? 0}`;
-    if (this.basinCacheKey === key) return this.basinCanvas;
-    this.basinCacheKey = key;
-
-    const W = 1536;
-    const H = 960;
-    const T = W / map.width; // 48px for 32x20
-    const bCtx = this.basinCtx;
-    const frames = ap.biomeLayerFrames;
-
-    bCtx.clearRect(0, 0, W, H);
-
-    // Layer 0: Seamless unobstructed painted ground canvas
-    bCtx.drawImage(ap.ground, 0, 0, W, H);
-
-    // Layer 1a: Scattered floor decals (craters, ice fissures, spore pools) on open floor
-    const decalFrame = frames["floor_decal"];
-    if (decalFrame) {
-      let decalCount = 0;
-      bCtx.save();
-      bCtx.globalAlpha = map.biome === "spore_abyss" ? 0.72 : 0.58;
-      for (let y = 2; y < map.height - 2 && decalCount < 14; y++) {
-        for (let x = 2; x < map.width - 2 && decalCount < 14; x++) {
-          if (getTerrain(map, x, y) !== "FLOOR") continue;
-          const hash = ((x * 197 + y * 353 + map.id.length * 17) >>> 0) % 29;
-          if (hash !== 0) continue;
-          // Keep decals clear of Core/Rifts/Geysers/Tech Pods
-          let clear = true;
-          for (let dy = -1; dy <= 1 && clear; dy++) {
-            for (let dx = -1; dx <= 1 && clear; dx++) {
-              const nt = getTerrain(map, x + dx, y + dy);
-              if (nt === "CORE" || nt === "RIFT" || nt === "GEYSER" || nt === "TECH_POD") {
-                clear = false;
-              }
-            }
-          }
-          if (!clear) continue;
-          const sz = T * 1.45;
-          const cx = (x + 0.5) * T;
-          const cy = (y + 0.5) * T;
-          bCtx.save();
-          bCtx.translate(cx, cy);
-          if (((x * 13 + y * 7) & 1) === 1) bCtx.scale(-1, 1);
-          bCtx.drawImage(
-            ap.biomeLayer,
-            decalFrame.x,
-            decalFrame.y,
-            decalFrame.w,
-            decalFrame.h,
-            -sz / 2,
-            -sz / 2,
-            sz,
-            sz
-          );
-          bCtx.restore();
-          decalCount++;
-        }
-      }
-      bCtx.restore();
-    }
-
-    // Core reinforced metallic foundation beneath 2x2 coreCells
-    if (map.coreCells.length > 0) {
-      let minX = Infinity;
-      let minY = Infinity;
-      for (const c of map.coreCells) {
-        if (c.x < minX) minX = c.x;
-        if (c.y < minY) minY = c.y;
-      }
-      const cx = (minX + 1) * T;
-      const cy = (minY + 1) * T;
-      const padR = T * 1.38;
-      bCtx.save();
-      bCtx.fillStyle = "rgba(18, 26, 36, 0.72)";
-      bCtx.strokeStyle =
-        map.biome === "cryo_moon"
-          ? "rgba(140, 224, 255, 0.55)"
-          : map.biome === "spore_abyss"
-            ? "rgba(170, 140, 255, 0.55)"
-            : "rgba(255, 200, 110, 0.45)";
-      bCtx.lineWidth = 3;
-      bCtx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-        const px = cx + Math.cos(a) * padR;
-        const py = cy + Math.sin(a) * padR;
-        if (i === 0) bCtx.moveTo(px, py);
-        else bCtx.lineTo(px, py);
-      }
-      bCtx.closePath();
-      bCtx.fill();
-      bCtx.stroke();
-      bCtx.restore();
-    }
-
-    // Layer 1b: Soft feathered ambient-occlusion ground shadow under every MESA & RIM cell
-    const aoColor =
-      map.biome === "cryo_moon"
-        ? "rgba(14, 34, 58, 0.30)"
-        : map.biome === "spore_abyss"
-          ? "rgba(8, 4, 22, 0.48)"
-          : "rgba(18, 9, 4, 0.34)";
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        const t = getTerrain(map, x, y);
-        if (t !== "MESA" && t !== "RIM") continue;
-        const cx = (x + 0.5) * T;
-        const cy = (y + 0.62) * T;
-        const grad = bCtx.createRadialGradient(cx, cy, T * 0.12, cx, cy, T * 0.94);
-        grad.addColorStop(0, aoColor);
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        bCtx.fillStyle = grad;
-        bCtx.beginPath();
-        bCtx.arc(cx, cy, T * 0.94, 0, Math.PI * 2);
-        bCtx.fill();
-      }
-    }
-
-    // Layer 2a: Greedy multi-tile MESA partitioning (2x2 -> 2x1 -> 1x2 -> 1x1)
-    type LayerPiece = {
-      kind: "mesa_2x2" | "ridge_h" | "ridge_v" | "pillar_1x1" | "rim_pad";
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      sortY: number;
-    };
-    const used: boolean[][] = Array.from({ length: map.height }, () =>
-      Array.from({ length: map.width }, () => false)
-    );
-    const pieces: LayerPiece[] = [];
-    const isUnusedMesa = (x: number, y: number) =>
-      x >= 0 && x < map.width && y >= 0 && y < map.height && !used[y]![x] && getTerrain(map, x, y) === "MESA";
-
-    // Pass 1: 2x2 mesa islands
-    for (let y = 0; y < map.height - 1; y++) {
-      for (let x = 0; x < map.width - 1; x++) {
-        if (isUnusedMesa(x, y) && isUnusedMesa(x + 1, y) && isUnusedMesa(x, y + 1) && isUnusedMesa(x + 1, y + 1)) {
-          used[y]![x] = used[y]![x + 1] = used[y + 1]![x] = used[y + 1]![x + 1] = true;
-          pieces.push({ kind: "mesa_2x2", x, y, w: 2, h: 2, sortY: y + 2 });
-        }
-      }
-    }
-    // Pass 2: 2x1 horizontal ridges
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width - 1; x++) {
-        if (isUnusedMesa(x, y) && isUnusedMesa(x + 1, y)) {
-          used[y]![x] = used[y]![x + 1] = true;
-          pieces.push({ kind: "ridge_h", x, y, w: 2, h: 1, sortY: y + 1 });
-        }
-      }
-    }
-    // Pass 3: 1x2 vertical cliff spurs
-    for (let y = 0; y < map.height - 1; y++) {
-      for (let x = 0; x < map.width; x++) {
-        if (isUnusedMesa(x, y) && isUnusedMesa(x, y + 1)) {
-          used[y]![x] = used[y + 1]![x] = true;
-          pieces.push({ kind: "ridge_v", x, y, w: 1, h: 2, sortY: y + 2 });
-        }
-      }
-    }
-    // Pass 4: remaining 1x1 spires
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        if (isUnusedMesa(x, y)) {
-          used[y]![x] = true;
-          pieces.push({ kind: "pillar_1x1", x, y, w: 1, h: 1, sortY: y + 1 });
-        }
-      }
-    }
-    // Layer 2b: High-ground RIM perch pads sorted into the same 2.5D Y-order
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        if (getTerrain(map, x, y) === "RIM") {
-          pieces.push({ kind: "rim_pad", x, y, w: 1, h: 1, sortY: y + 1.05 });
-        }
-      }
-    }
-
-    pieces.sort((a, b) => (a.sortY !== b.sortY ? a.sortY - b.sortY : a.x - b.x));
-
-    for (const item of pieces) {
-      const f = frames[item.kind];
-      if (!f) continue;
-      const isRim = item.kind === "rim_pad";
-      const isMulti = item.w > 1 || item.h > 1;
-      const scaleMul = isMulti ? 1.28 : isRim ? 1.22 : 1.18;
-      const dw = item.w * T * scaleMul;
-      const dh = item.h * T * scaleMul;
-      const cx = (item.x + item.w / 2) * T;
-      const cy = (item.y + item.h / 2) * T - T * 0.08;
-
-      // Grounded base shadow ellipse
-      bCtx.fillStyle = map.biome === "cryo_moon" ? "rgba(18, 42, 68, 0.28)" : "rgba(0, 0, 0, 0.34)";
-      bCtx.beginPath();
-      bCtx.ellipse(cx + T * 0.05, cy + dh * 0.26, dw * 0.44, dh * 0.24, 0, 0, Math.PI * 2);
-      bCtx.fill();
-
-      bCtx.save();
-      bCtx.translate(cx, cy);
-      if (!isRim && ((item.x * 73 + item.y * 31) & 1) === 1) {
-        bCtx.scale(-1, 1);
-      }
-      bCtx.drawImage(ap.biomeLayer, f.x, f.y, f.w, f.h, -dw / 2, -dh / 2, dw, dh);
-      bCtx.restore();
-    }
-
-    return this.basinCanvas;
+  private drawRimBrackets(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    px: number,
+    stroke: string,
+    lineWidth: number
+  ): void {
+    const pad = Math.max(3, px * 0.08);
+    const arm = Math.max(6, px * 0.22);
+    const x0 = x + pad;
+    const y0 = y + pad;
+    const x1 = x + px - pad;
+    const y1 = y + px - pad;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + arm);
+    ctx.lineTo(x0, y0);
+    ctx.lineTo(x0 + arm, y0);
+    ctx.moveTo(x1 - arm, y0);
+    ctx.lineTo(x1, y0);
+    ctx.lineTo(x1, y0 + arm);
+    ctx.moveTo(x1, y1 - arm);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x1 - arm, y1);
+    ctx.moveTo(x0 + arm, y1);
+    ctx.lineTo(x0, y1);
+    ctx.lineTo(x0, y1 - arm);
+    ctx.stroke();
   }
 
   private drawTerrain(
@@ -767,10 +589,10 @@ export class FrontierRenderer {
     const worldW = map.width * px;
     const worldH = map.height * px;
     const ap = this.assetPack;
-    const basinCanvas = this.getCompositedBasinCanvas(map, ap);
+    const hasWorld = Boolean(ap?.world);
 
-    if (basinCanvas) {
-      ctx.drawImage(basinCanvas, 0, 0, worldW, worldH);
+    if (ap?.world) {
+      ctx.drawImage(ap.world, 0, 0, worldW, worldH);
     } else {
       const grad = ctx.createRadialGradient(
         worldW * 0.5, worldH * 0.5, worldW * 0.1,
@@ -783,24 +605,22 @@ export class FrontierRenderer {
       ctx.fillRect(0, 0, worldW, worldH);
     }
 
-    // Subtle tactical grid & Rim Perch highlight brackets when placing a build card
+    // Keep subtle RIM perch highlights active when a build card is selected (zero full-map grid lines)
     const showHints = interaction.selectedBuildId !== null;
-    if (showHints) {
-      ctx.strokeStyle = "rgba(255, 224, 196, 0.10)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x <= map.width; x++) {
-        ctx.moveTo(x * px, 0);
-        ctx.lineTo(x * px, worldH);
-      }
-      for (let y = 0; y <= map.height; y++) {
-        ctx.moveTo(0, y * px);
-        ctx.lineTo(worldW, y * px);
-      }
-      ctx.stroke();
-    }
 
     const riftById = new Map(snap.rifts.map((r) => [r.id, r]));
+    const rimBracketColor =
+      map.biome === "cryo_moon"
+        ? showHints
+          ? "rgba(180, 238, 255, 0.72)"
+          : "rgba(96, 178, 224, 0.28)"
+        : map.biome === "spore_abyss"
+          ? showHints
+            ? "rgba(130, 248, 255, 0.72)"
+            : "rgba(120, 228, 242, 0.30)"
+          : showHints
+            ? "rgba(255, 218, 148, 0.75)"
+            : "rgba(255, 214, 152, 0.26)";
 
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -808,7 +628,7 @@ export class FrontierRenderer {
         const cx = x * px;
         const cy = y * px;
 
-        if (!basinCanvas) {
+        if (!hasWorld) {
           if (t === "MESA") {
             ctx.fillStyle = "#2b1d18";
             ctx.fillRect(cx, cy, px + 0.5, px + 0.5);
@@ -821,58 +641,75 @@ export class FrontierRenderer {
             ctx.lineWidth = Math.max(1, px * 0.045);
             ctx.strokeRect(cx + 2, cy + 2, px - 4, px - 4);
           }
-        } else if (showHints && t === "RIM") {
-          ctx.strokeStyle = "rgba(255, 214, 150, 0.48)";
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(cx + 3, cy + 3, px - 6, px - 6);
+        } else if (t === "RIM") {
+          this.drawRimBrackets(ctx, cx, cy, px, rimBracketColor, showHints ? 1.8 : 1.15);
         }
 
         if (t === "GEYSER") {
           const pulse = 0.72 + 0.28 * Math.sin(timeSec * 3.4 + x);
-          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * 0.65);
+          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * 0.7);
           g.addColorStop(0, `rgba(255, 209, 102, ${0.42 * pulse})`);
           g.addColorStop(1, "rgba(255, 209, 102, 0)");
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(cx + px / 2, cy + px / 2, px * 0.65, 0, Math.PI * 2);
+          ctx.arc(cx + px / 2, cy + px / 2, px * 0.7, 0, Math.PI * 2);
           ctx.fill();
           if (ap?.terrainFrames["geyser"]) {
             const f = ap.terrainFrames["geyser"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.1, cy - px * 0.15, px * 1.2, px * 1.2);
+            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.14, cy - px * 0.18, px * 1.28, px * 1.28);
           }
         } else if (t === "TECH_POD") {
           const pulse = 0.7 + 0.3 * Math.sin(timeSec * 3.0 + y);
-          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * 0.6);
+          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * 0.65);
           g.addColorStop(0, `rgba(56, 224, 255, ${0.38 * pulse})`);
           g.addColorStop(1, "rgba(56, 224, 255, 0)");
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(cx + px / 2, cy + px / 2, px * 0.6, 0, Math.PI * 2);
+          ctx.arc(cx + px / 2, cy + px / 2, px * 0.65, 0, Math.PI * 2);
           ctx.fill();
           if (ap?.terrainFrames["tech_pod"]) {
             const f = ap.terrainFrames["tech_pod"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.05, cy - px * 0.08, px * 1.1, px * 1.1);
+            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.1, cy - px * 0.12, px * 1.2, px * 1.2);
           }
         } else if (t === "RIFT") {
           const rDef = map.rifts.find((rr) => rr.x === x && rr.y === y);
           const awake = rDef ? riftById.get(rDef.id)?.awake === true : false;
           const p = 0.75 + 0.25 * Math.sin(timeSec * (awake ? 5.2 : 2.2) + y);
-          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * (awake ? 0.92 : 0.72));
-          g.addColorStop(0, awake ? `rgba(255, 62, 92, ${0.58 * p})` : `rgba(180, 62, 92, ${0.28 * p})`);
+          const g = ctx.createRadialGradient(cx + px / 2, cy + px / 2, 0, cx + px / 2, cy + px / 2, px * (awake ? 0.98 : 0.78));
+          g.addColorStop(0, awake ? `rgba(255, 62, 92, ${0.6 * p})` : `rgba(180, 62, 92, ${0.28 * p})`);
           g.addColorStop(1, "rgba(255, 62, 92, 0)");
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(cx + px / 2, cy + px / 2, px * (awake ? 0.92 : 0.72), 0, Math.PI * 2);
+          ctx.arc(cx + px / 2, cy + px / 2, px * (awake ? 0.98 : 0.78), 0, Math.PI * 2);
           ctx.fill();
           if (ap?.terrainFrames["rift"]) {
             const f = ap.terrainFrames["rift"];
-            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.25, cy - px * 0.25, px * 1.5, px * 1.5);
+            ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, cx - px * 0.3, cy - px * 0.3, px * 1.6, px * 1.6);
           }
         }
       }
     }
 
-    // Central Colony Drop-Core (2x2 hero landmark)
+    // Two unique one-of-a-kind storytelling hero landmarks per biome (never repeated)
+    const landmarks = BIOME_LANDMARKS[map.biome] ?? [];
+    if (ap?.landmarks && landmarks.length > 0) {
+      for (const lm of landmarks) {
+        const f = ap.landmarkFrames[lm.key];
+        if (!f) continue;
+        const lx = lm.cx * px;
+        const ly = lm.cy * px;
+        const sz = lm.scale * px;
+        // Soft grounded drop shadow to bottom-right matching top-left sunlight
+        ctx.fillStyle =
+          map.biome === "cryo_moon" ? "rgba(18, 42, 68, 0.28)" : "rgba(0, 0, 0, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(lx + sz * 0.05, ly + sz * 0.26, sz * 0.38, sz * 0.16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(ap.landmarks, f.x, f.y, f.w, f.h, lx - sz / 2, ly - sz * 0.56, sz, sz);
+      }
+    }
+
+    // Central Colony Drop-Core (2x2 hero landmark @ 2.45x Kingdom Rush scale)
     if (map.coreCells.length > 0) {
       let minX = Infinity;
       let minY = Infinity;
@@ -883,21 +720,32 @@ export class FrontierRenderer {
       const cx = (minX + 1) * px;
       const cy = (minY + 1) * px;
       const pulse = 0.72 + 0.28 * Math.sin(timeSec * 3.0);
-      const glow = ctx.createRadialGradient(cx, cy, px * 0.2, cx, cy, px * 1.45);
-      glow.addColorStop(0, `rgba(56, 224, 255, ${0.38 * pulse})`);
+      const glow = ctx.createRadialGradient(cx, cy, px * 0.2, cx, cy, px * 1.6);
+      glow.addColorStop(0, `rgba(56, 224, 255, ${0.42 * pulse})`);
       glow.addColorStop(1, "rgba(56, 224, 255, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(cx, cy, px * 1.45, 0, Math.PI * 2);
+      ctx.arc(cx, cy, px * 1.6, 0, Math.PI * 2);
       ctx.fill();
 
       if (ap?.terrainFrames["core"]) {
         const f = ap.terrainFrames["core"];
-        ctx.drawImage(ap.terrain, f.x, f.y, f.w, f.h, minX * px - px * 0.16, minY * px - px * 0.2, px * 2.32, px * 2.32);
+        const coreSz = px * 2.45;
+        ctx.drawImage(
+          ap.terrain,
+          f.x,
+          f.y,
+          f.w,
+          f.h,
+          cx - coreSz / 2,
+          cy - coreSz / 2 - px * 0.04,
+          coreSz,
+          coreSz
+        );
       } else {
         ctx.fillStyle = "#1a2b3c";
         ctx.beginPath();
-        ctx.arc(cx, cy, px * 0.92, 0, Math.PI * 2);
+        ctx.arc(cx, cy, px * 0.96, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = "#38e0ff";
         ctx.lineWidth = Math.max(2, px * 0.08);
@@ -1148,8 +996,8 @@ export class FrontierRenderer {
       const baseFrame = ap?.baseFrames[s.structureId];
       if (ap && baseFrame) {
         const [, , wFrac, hFrac] = baseFrame.pivot;
-        const dw = px * wFrac * 1.08;
-        const dh = px * hFrac * 1.08;
+        const dw = px * wFrac * 1.16;
+        const dh = px * hFrac * 1.16;
         ctx.save();
         if (!s.powered) ctx.globalAlpha = 0.65;
         ctx.drawImage(ap.bases, baseFrame.x, baseFrame.y, baseFrame.w, baseFrame.h, cx - dw / 2, cy - dh / 2 - px * 0.04, dw, dh);
@@ -1183,8 +1031,8 @@ export class FrontierRenderer {
       const barrelFrame = ap?.barrelFrames[s.structureId];
       if (ap && barrelFrame) {
         const [pivX, pivY, wFrac, hFrac] = barrelFrame.pivot;
-        const drawW = px * wFrac * 1.04;
-        const drawH = px * hFrac * 1.04;
+        const drawW = px * wFrac * 1.14;
+        const drawH = px * hFrac * 1.14;
         ctx.save();
         ctx.translate(cx, cy - px * 0.12);
         ctx.rotate(angle);
@@ -1283,7 +1131,7 @@ export class FrontierRenderer {
           : pDef?.id === "aegis_shield_bunker"
             ? "warden"
             : "trooper";
-      const size = unitKey === "goliath" ? px * 1.0 : px * 0.62;
+      const size = unitKey === "goliath" ? px * 1.15 : px * 0.74;
 
       // Ground contact shadow
       ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
@@ -1337,12 +1185,12 @@ export class FrontierRenderer {
       const isBoss = e.enemyId === "hive_matriarch";
       const isFlyer = e.domain === "AIR";
       const size = isBoss
-        ? px * 1.48
+        ? px * 1.65
         : e.enemyId === "carapace_crusher"
-          ? px * 1.0
+          ? px * 1.16
           : e.enemyId === "sand_stalker"
-            ? px * 0.88
-            : px * 0.78;
+            ? px * 1.0
+            : px * 0.9;
 
       // Ground contact shadow (offset lower for airborne Shrike Mantas!)
       ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
@@ -1767,6 +1615,50 @@ export class FrontierRenderer {
         ctx.arc(sx, sy, m.size * 0.85, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // Subtle biome atmospheric lighting vignette (top-left sunlit / polar rim / twilight spore)
+    if (biome === "rust_basalt") {
+      const sun = ctx.createRadialGradient(
+        cssW * 0.12,
+        cssH * 0.08,
+        20,
+        cssW * 0.12,
+        cssH * 0.08,
+        Math.max(cssW, cssH) * 0.72
+      );
+      sun.addColorStop(0, "rgba(255, 208, 138, 0.11)");
+      sun.addColorStop(0.55, "rgba(255, 170, 96, 0.03)");
+      sun.addColorStop(1, "rgba(38, 18, 10, 0.18)");
+      ctx.fillStyle = sun;
+      ctx.fillRect(0, 0, cssW, cssH);
+    } else if (biome === "cryo_moon") {
+      const rim = ctx.createRadialGradient(
+        cssW * 0.5,
+        cssH * 0.5,
+        Math.min(cssW, cssH) * 0.36,
+        cssW * 0.5,
+        cssH * 0.5,
+        Math.max(cssW, cssH) * 0.72
+      );
+      rim.addColorStop(0, "rgba(220, 244, 255, 0)");
+      rim.addColorStop(1, "rgba(116, 186, 232, 0.16)");
+      ctx.fillStyle = rim;
+      ctx.fillRect(0, 0, cssW, cssH);
+    } else if (biome === "spore_abyss") {
+      const bio = ctx.createRadialGradient(
+        cssW * 0.5,
+        cssH * 0.5,
+        Math.min(cssW, cssH) * 0.28,
+        cssW * 0.5,
+        cssH * 0.5,
+        Math.max(cssW, cssH) * 0.72
+      );
+      bio.addColorStop(0, "rgba(86, 238, 224, 0.02)");
+      bio.addColorStop(0.65, "rgba(42, 22, 74, 0.08)");
+      bio.addColorStop(1, "rgba(12, 8, 28, 0.28)");
+      ctx.fillStyle = bio;
+      ctx.fillRect(0, 0, cssW, cssH);
     }
 
     // Icy blue frost vignette during Cryo-Moon blizzard

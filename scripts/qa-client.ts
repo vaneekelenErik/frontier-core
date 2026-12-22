@@ -66,7 +66,7 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "rust_basalt",
     width: 1280,
     height: 720,
-    screenshotPath: "/tmp/fc_v13_sector1.png",
+    screenshotPath: "/tmp/fc_v14_sector1.png",
     fuseCells: [
       { x: 12, y: 9 },
       { x: 13, y: 9 }
@@ -83,7 +83,7 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "cryo_moon",
     width: 1280,
     height: 720,
-    screenshotPath: "/tmp/fc_v13_sector2.png",
+    screenshotPath: "/tmp/fc_v14_sector2.png",
     fuseCells: [
       { x: 12, y: 6 },
       { x: 13, y: 6 }
@@ -99,7 +99,7 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "spore_abyss",
     width: 1280,
     height: 720,
-    screenshotPath: "/tmp/fc_v13_sector3.png",
+    screenshotPath: "/tmp/fc_v14_sector3.png",
     fuseCells: [
       { x: 14, y: 8 },
       { x: 17, y: 8 }
@@ -115,7 +115,7 @@ const SCENARIOS: ScenarioConfig[] = [
     expectedBiome: "rust_basalt",
     width: 844,
     height: 390,
-    screenshotPath: "/tmp/fc_v13_mobile.png",
+    screenshotPath: "/tmp/fc_v14_mobile.png",
     fuseCells: [
       { x: 12, y: 9 },
       { x: 13, y: 9 }
@@ -164,8 +164,19 @@ async function verifyScenario(baseUrl: string, cfg: ScenarioConfig): Promise<voi
       );
     }
 
-    // Verify Sectors & Codex modals open and close cleanly on desktop Sector I
+    // Verify Sectors, Codex modals, and VIEW camera toggle cleanly on desktop Sector I
     if (cfg.checkModals) {
+      await page.click("#btn-cam");
+      const labelAfter1 = await page.textContent("#btn-cam");
+      if (labelAfter1?.trim() !== "MAP") {
+        throw new Error(`[${cfg.label}] expected #btn-cam='MAP' in overview, got '${labelAfter1}'`);
+      }
+      await page.click("#btn-cam");
+      const labelAfter2 = await page.textContent("#btn-cam");
+      if (labelAfter2?.trim() !== "VIEW") {
+        throw new Error(`[${cfg.label}] expected #btn-cam='VIEW' in tactical, got '${labelAfter2}'`);
+      }
+
       await page.click("#btn-sectors");
       await page.waitForSelector("#sectors-modal:not(.hidden)", { timeout: 5_000 });
       const sectorCardCount = await page.locator("#sectors-grid .sector-card").count();
